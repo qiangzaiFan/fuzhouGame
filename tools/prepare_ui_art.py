@@ -33,7 +33,7 @@ ATLASES = [
     {
         "source": "ui_icons_atlas.png",
         "cols": 4,
-        "rows": 3,
+        "rows": 4,
         "size": 144,
         "preview": "preview_ui_icons.jpg",
         "names": [
@@ -49,6 +49,10 @@ ATLASES = [
             "icon_home",
             "icon_chest",
             "icon_ach",
+            "icon_help",
+            "icon_settings",
+            "icon_start",
+            "avatar_master",
         ],
     },
     {
@@ -203,10 +207,9 @@ def read_source_meta() -> dict:
 def main() -> None:
     source_meta = read_source_meta()
     summary = {
-        "generator": source_meta.get(
-            "generator",
-            "imagegen CLI / gpt-image-2 (ApexApi self-run image relay https://api.apexapi.roixw.com/v1)",
-        ),
+        "generator": source_meta.get("generator")
+        or source_meta.get("actualGenerator")
+        or "tools.generate_image / opencode/gemini-nano-banana-2.1#high",
         "method": "flat #FF00FF chroma key + local soft-matte alpha extraction + square pad + LANCZOS downscale",
         "atlases": [],
         "files": [],
@@ -227,11 +230,12 @@ def main() -> None:
             y1 = round((row + 1) * ch / rows)
             cell = img.crop((x0, y0, x1, y1))
             rgba = cutout_magenta(cell)
-            icon = square_icon(rgba, atlas["size"])
+            target_size = 192 if name == "avatar_master" else atlas["size"]
+            icon = square_icon(rgba, target_size)
             out_path = OUT_UI / f"{name}.png"
             icon.save(out_path, optimize=True)
             written.append(out_path)
-            summary["files"].append({"file": f"assets/resources/ui/{name}.png", "size": atlas["size"], "bytes": out_path.stat().st_size})
+            summary["files"].append({"file": f"assets/resources/ui/{name}.png", "size": target_size, "bytes": out_path.stat().st_size})
         preview = SRC_DIR / atlas["preview"]
         make_contact_sheet(written, cols, preview)
         summary["atlases"].append(
@@ -245,31 +249,34 @@ def main() -> None:
         )
         print(f"{src.name}: {len(written)} icons from {cw}x{ch}")
 
-    try:
-        bg_src = resolve_source("menu_bg")
-    except FileNotFoundError:
-        bg_src = None
-    if bg_src is not None:
-        bg = Image.open(bg_src).convert("RGB")
-        target_w, target_h = 800, 1424
+    def export_crop(stem: str, out_name: str, target_w: int, target_h: int, quality: int, key: str) -> None:
+        try:
+            src = resolve_source(stem)
+        except FileNotFoundError:
+            print(f"{stem} missing, skipped")
+            return
+        bg = Image.open(src).convert("RGB")
         aspect = target_w / target_h
         sw, sh = bg.size
         crop_w, crop_h = (round(sh * aspect), sh) if sw / sh > aspect else (sw, round(sw / aspect))
         left = (sw - crop_w) // 2
         top = (sh - crop_h) // 2
         bg = bg.crop((left, top, left + crop_w, top + crop_h)).resize((target_w, target_h), Image.Resampling.LANCZOS)
-        out_bg = OUT_ART / "menu_bg.jpg"
-        bg.save(out_bg, quality=86, optimize=True)
-        summary["menuBackground"] = {
-            "source": f"marketing/imagegen/ui/{bg_src.name}",
+        out_path = OUT_ART / out_name
+        bg.save(out_path, quality=quality, optimize=True)
+        summary[key] = {
+            "source": f"marketing/imagegen/ui/{src.name}",
             "sourceSize": [sw, sh],
-            "file": "assets/resources/art/menu_bg.jpg",
+            "file": f"assets/resources/art/{out_name}",
             "size": [target_w, target_h],
-            "bytes": out_bg.stat().st_size,
+            "bytes": out_path.stat().st_size,
         }
-        print(f"{bg_src.name} -> menu_bg.jpg {target_w}x{target_h} {out_bg.stat().st_size} bytes")
-    else:
-        print("menu_bg.png missing, skipped background")
+        print(f"{src.name} -> {out_name} {target_w}x{target_h} {out_path.stat().st_size} bytes")
+
+    export_crop("menu_bg", "menu_bg.jpg", 800, 1424, 86, "menuBackground")
+    export_crop("lobby_bg", "lobby_bg.jpg", 800, 1424, 84, "lobbyBackground")
+    for idx in (1, 2, 3):
+        export_crop(f"stage_ch{idx}", f"stage_ch{idx}.jpg", 480, 600, 84, f"stageChapter{idx}")
 
     (SRC_DIR / "ui-assets.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"files": len(summary["files"]), "totalBytes": sum(f["bytes"] for f in summary["files"])}, ensure_ascii=False))

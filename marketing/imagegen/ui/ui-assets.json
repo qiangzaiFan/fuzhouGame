@@ -1,16 +1,16 @@
 {
-  "generator": "tools.generate_image / opencode/muse-image-2.0 (fallback; gpt-image-2 relay returned HTTP 502 upstream service error)",
+  "generator": "tools.generate_image / opencode/gemini-nano-banana-2.1#high (same Gemini Nano Banana family, high variant; available in this environment)",
   "method": "flat #FF00FF chroma key + local soft-matte alpha extraction + square pad + LANCZOS downscale",
   "atlases": [
     {
-      "source": "marketing/imagegen/ui/ui_icons_atlas.webp",
+      "source": "marketing/imagegen/ui/ui_icons_atlas.jpg",
       "sourceSize": [
-        2368,
-        1776
+        2048,
+        2048
       ],
       "grid": [
         4,
-        3
+        4
       ],
       "cells": [
         "icon_levels",
@@ -24,15 +24,19 @@
         "icon_signin",
         "icon_home",
         "icon_chest",
-        "icon_ach"
+        "icon_ach",
+        "icon_help",
+        "icon_settings",
+        "icon_start",
+        "avatar_master"
       ],
       "preview": "marketing/imagegen/ui/preview_ui_icons.jpg"
     },
     {
-      "source": "marketing/imagegen/ui/school_emblems_atlas.webp",
+      "source": "marketing/imagegen/ui/school_emblems_atlas.jpg",
       "sourceSize": [
-        2512,
-        1680
+        2528,
+        1696
       ],
       "grid": [
         3,
@@ -49,7 +53,7 @@
       "preview": "marketing/imagegen/ui/preview_school_emblems.jpg"
     },
     {
-      "source": "marketing/imagegen/ui/resource_icons_atlas.webp",
+      "source": "marketing/imagegen/ui/resource_icons_atlas.jpg",
       "sourceSize": [
         2048,
         2048
@@ -71,125 +75,197 @@
     {
       "file": "assets/resources/ui/icon_levels.png",
       "size": 144,
-      "bytes": 6400
+      "bytes": 5597
     },
     {
       "file": "assets/resources/ui/icon_daily.png",
       "size": 144,
-      "bytes": 8531
+      "bytes": 7104
     },
     {
       "file": "assets/resources/ui/icon_dungeon.png",
       "size": 144,
-      "bytes": 9624
+      "bytes": 6284
     },
     {
       "file": "assets/resources/ui/icon_box.png",
       "size": 144,
-      "bytes": 8498
+      "bytes": 6884
     },
     {
       "file": "assets/resources/ui/icon_artifact.png",
       "size": 144,
-      "bytes": 4199
+      "bytes": 5006
     },
     {
       "file": "assets/resources/ui/icon_cultivation.png",
       "size": 144,
-      "bytes": 7517
+      "bytes": 6408
     },
     {
       "file": "assets/resources/ui/icon_talent.png",
       "size": 144,
-      "bytes": 8750
+      "bytes": 7508
     },
     {
       "file": "assets/resources/ui/icon_codex.png",
       "size": 144,
-      "bytes": 8622
+      "bytes": 7442
     },
     {
       "file": "assets/resources/ui/icon_signin.png",
       "size": 144,
-      "bytes": 6603
+      "bytes": 6125
     },
     {
       "file": "assets/resources/ui/icon_home.png",
       "size": 144,
-      "bytes": 8260
+      "bytes": 5851
     },
     {
       "file": "assets/resources/ui/icon_chest.png",
       "size": 144,
-      "bytes": 7840
+      "bytes": 6846
     },
     {
       "file": "assets/resources/ui/icon_ach.png",
       "size": 144,
-      "bytes": 6946
+      "bytes": 5993
+    },
+    {
+      "file": "assets/resources/ui/icon_help.png",
+      "size": 144,
+      "bytes": 7509
+    },
+    {
+      "file": "assets/resources/ui/icon_settings.png",
+      "size": 144,
+      "bytes": 6203
+    },
+    {
+      "file": "assets/resources/ui/icon_start.png",
+      "size": 144,
+      "bytes": 7244
+    },
+    {
+      "file": "assets/resources/ui/avatar_master.png",
+      "size": 192,
+      "bytes": 11577
     },
     {
       "file": "assets/resources/ui/school_shoot_01.png",
       "size": 240,
-      "bytes": 14065
+      "bytes": 13798
     },
     {
       "file": "assets/resources/ui/school_shoot_02.png",
       "size": 240,
-      "bytes": 16795
+      "bytes": 14874
     },
     {
       "file": "assets/resources/ui/school_shoot_03.png",
       "size": 240,
-      "bytes": 19139
+      "bytes": 15086
     },
     {
       "file": "assets/resources/ui/school_shoot_04.png",
       "size": 240,
-      "bytes": 14508
+      "bytes": 8866
     },
     {
       "file": "assets/resources/ui/school_summon_01.png",
       "size": 240,
-      "bytes": 17567
+      "bytes": 15197
     },
     {
       "file": "assets/resources/ui/school_summon_02.png",
       "size": 240,
-      "bytes": 21471
+      "bytes": 15452
     },
     {
       "file": "assets/resources/ui/res_coin.png",
       "size": 112,
-      "bytes": 6026
+      "bytes": 5080
     },
     {
       "file": "assets/resources/ui/res_jade.png",
       "size": 112,
-      "bytes": 4667
+      "bytes": 3956
     },
     {
       "file": "assets/resources/ui/res_mat.png",
       "size": 112,
-      "bytes": 5017
+      "bytes": 4885
     },
     {
       "file": "assets/resources/ui/res_book.png",
       "size": 112,
-      "bytes": 4218
+      "bytes": 4455
     }
   ],
   "menuBackground": {
-    "source": "marketing/imagegen/ui/menu_bg.webp",
+    "source": "marketing/imagegen/ui/menu_bg.jpg",
     "sourceSize": [
-      1680,
-      2512
+      1696,
+      2528
     ],
     "file": "assets/resources/art/menu_bg.jpg",
     "size": [
       800,
       1424
     ],
-    "bytes": 163682
+    "bytes": 104410
+  },
+  "lobbyBackground": {
+    "source": "marketing/imagegen/ui/lobby_bg.jpg",
+    "sourceSize": [
+      1696,
+      2528
+    ],
+    "file": "assets/resources/art/lobby_bg.jpg",
+    "size": [
+      800,
+      1424
+    ],
+    "bytes": 103301
+  },
+  "stageChapter1": {
+    "source": "marketing/imagegen/ui/stage_ch1.jpg",
+    "sourceSize": [
+      1856,
+      2304
+    ],
+    "file": "assets/resources/art/stage_ch1.jpg",
+    "size": [
+      480,
+      600
+    ],
+    "bytes": 53249
+  },
+  "stageChapter2": {
+    "source": "marketing/imagegen/ui/stage_ch2.jpg",
+    "sourceSize": [
+      1856,
+      2304
+    ],
+    "file": "assets/resources/art/stage_ch2.jpg",
+    "size": [
+      480,
+      600
+    ],
+    "bytes": 67434
+  },
+  "stageChapter3": {
+    "source": "marketing/imagegen/ui/stage_ch3.jpg",
+    "sourceSize": [
+      1856,
+      2304
+    ],
+    "file": "assets/resources/art/stage_ch3.jpg",
+    "size": [
+      480,
+      600
+    ],
+    "bytes": 52566
   }
 }

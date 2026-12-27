@@ -149,6 +149,10 @@ const UI_ART_NAMES: readonly string[] = [
   'res_jade',
   'res_mat',
   'res_book',
+  'icon_help',
+  'icon_settings',
+  'icon_start',
+  'avatar_master',
   'school_shoot_01',
   'school_shoot_02',
   'school_shoot_03',
@@ -218,6 +222,7 @@ export class FufuGame extends Component {
   private pendingMains: string[] = [];
   private pendingTier = 1;
   private chapter = 1;
+  private lobbyLevel = 1;
   private artifactPage = 0;
   private codexTab: 'all' | 'body' | 'evolution' | 'synth' | 'other' = 'all';
   private codexPage = 0;
@@ -235,6 +240,8 @@ export class FufuGame extends Component {
   private battleFrame: SpriteFrame | null = null;
   private boxFrame: SpriteFrame | null = null;
   private menuFrame: SpriteFrame | null = null;
+  private lobbyFrame: SpriteFrame | null = null;
+  private stageFrames: Record<string, SpriteFrame> = {};
   private uiFrames: Record<string, SpriteFrame> = {};
   private menuLayer: Node | null = null;
   private hudLayer: Node | null = null;
@@ -539,13 +546,29 @@ export class FufuGame extends Component {
     h: number,
     text: string,
     onClick: () => void,
-    opts?: { skin?: 'primary' | 'secondary' | 'ghost'; fontSize?: number; disabled?: boolean; icon?: string },
+    opts?: { skin?: 'primary' | 'secondary' | 'ghost' | 'gold'; fontSize?: number; disabled?: boolean; icon?: string },
   ): Node {
     const skin = opts?.skin ?? 'primary';
     const disabled = !!opts?.disabled;
-    const fill = disabled ? '#cfc4b2' : skin === 'primary' ? COL.vermilion : skin === 'secondary' ? COL.paperLight : '#e8dcc6';
-    const border = disabled ? '#b7ab99' : skin === 'primary' ? COL.vermilionDark : skin === 'secondary' ? COL.goldDark : COL.muted;
-    const textColor = disabled ? '#7d7264' : skin === 'primary' ? '#fff6e6' : COL.ink;
+    const fill = disabled
+      ? '#cfc4b2'
+      : skin === 'primary'
+        ? COL.vermilion
+        : skin === 'secondary'
+          ? COL.paperLight
+          : skin === 'gold'
+            ? '#e2a53a'
+            : '#e8dcc6';
+    const border = disabled
+      ? '#b7ab99'
+      : skin === 'primary'
+        ? COL.vermilionDark
+        : skin === 'secondary'
+          ? COL.goldDark
+          : skin === 'gold'
+            ? COL.goldDark
+            : COL.muted;
+    const textColor = disabled ? '#7d7264' : skin === 'primary' ? '#fff6e6' : '#2b1a0c';
     const node = this.makePanelAt(parent, gx, gy, w, h, fill, border, 12, 255);
     const iconNode = opts?.icon && !disabled ? this.addIcon(node, opts.icon, -w / 2 + Math.min(25, h * 0.46), 0, Math.min(30, h - 14)) : null;
     if (iconNode) {
@@ -622,9 +645,9 @@ export class FufuGame extends Component {
     resources.load('art/home_key/spriteFrame', SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
       if (err || !frame) return;
       this.homeFrame = frame;
-      if (this.artHomeSprite) this.artHomeSprite.spriteFrame = frame;
+      if (this.artHomeSprite && !this.lobbyFrame) this.artHomeSprite.spriteFrame = frame;
       this.refreshArt();
-      if (this.screen === 'home') this.showHome();
+      if (this.screen === 'home' || this.screen === 'hub') this.showLobby();
       else this.refreshCurrentScreen();
     });
     resources.load('art/battle_bg/spriteFrame', SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
@@ -642,8 +665,21 @@ export class FufuGame extends Component {
       if (err || !frame) return;
       this.menuFrame = frame;
       this.refreshArt();
-      if (this.screen !== 'battle' && this.screen !== 'home') this.refreshCurrentScreen();
+      if (this.screen !== 'battle' && this.screen !== 'home' && this.screen !== 'hub') this.refreshCurrentScreen();
     });
+    resources.load('art/lobby_bg/spriteFrame', SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
+      if (err || !frame) return;
+      this.lobbyFrame = frame;
+      this.refreshArt();
+      if (this.screen === 'home' || this.screen === 'hub') this.showLobby();
+    });
+    for (const ch of [1, 2, 3]) {
+      resources.load(`art/stage_ch${ch}/spriteFrame`, SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
+        if (err || !frame) return;
+        this.stageFrames[`stage_ch${ch}`] = frame;
+        if (this.screen === 'home' || this.screen === 'hub') this.showLobby();
+      });
+    }
     let uiPending = UI_ART_NAMES.length;
     for (const name of UI_ART_NAMES) {
       resources.load(`ui/${name}/spriteFrame`, SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
@@ -656,19 +692,13 @@ export class FufuGame extends Component {
 
   private refreshArt(): void {
     const battle = this.screen === 'battle';
+    const lobby = this.screen === 'home' || this.screen === 'hub';
     if (this.artHomeSprite) {
       const art = this.artHomeSprite;
       if (battle) {
         art.node.active = false;
-      } else if (this.screen === 'home') {
-        if (this.homeFrame) {
-          art.spriteFrame = this.homeFrame;
-          art.node.active = true;
-        } else {
-          art.node.active = false;
-        }
       } else {
-        const frame = this.menuFrame || this.homeFrame;
+        const frame = lobby ? this.lobbyFrame || this.homeFrame : this.menuFrame || this.homeFrame;
         if (frame) {
           art.spriteFrame = frame;
           art.node.active = true;
@@ -683,10 +713,8 @@ export class FufuGame extends Component {
   private refreshCurrentScreen(): void {
     switch (this.screen) {
       case 'home':
-        this.drawHomeBackdrop();
-        break;
       case 'hub':
-        this.showHub();
+        this.showLobby();
         break;
       case 'levels':
         this.showLevels();
@@ -826,117 +854,299 @@ export class FufuGame extends Component {
   // ============================== 首页 / 大厅 ==============================
 
   private showHome(): void {
-    this.leaveBattle();
     this.screen = 'home';
-    this.clearBattleLayers();
-    this.clearOverlay();
-    this.drawHomeBackdrop();
-    const layer = this.menuLayer as Node;
-    if (!this.homeFrame) {
-      this.addLabelAt(layer, '符', 64, COL.vermilionDark, 200, 470, 120, 80);
-    }
-    this.addLabelAt(layer, '符符大作战', 31, COL.ink, 200, 680, 320, 36);
-    this.addLabelAt(layer, '国风符箓守阵 · 轻肉鸽微信小游戏', 11.5, COL.muted, 200, 649, 340, 16);
-    this.makeButtonAt(layer, 200, 116, 226, 50, '开始游戏', () => this.showHub(), { fontSize: 19 });
-    const cleared = this.meta.stats.clearedMax;
-    const mods = computeCombatMods(this.meta);
-    this.addLabelAt(
-      layer,
-      cleared > 0 ? `继续进度：已通关 ${cleared}/30 关 · 战力 ${combatPowerEstimate(mods)}` : '从第 1 关开始 · 2–3 分钟一局',
-      11,
-      COL.inkSoft,
-      200,
-      74,
-      340,
-      16,
-    );
-    this.addLabelAt(layer, '纯 IAA · 无充值入口 · 演示版本不含真实广告', 9.5, COL.muted, 200, 28, 340, 14);
+    this.showLobby();
   }
 
   private showHub(): void {
-    this.leaveBattle();
     this.screen = 'hub';
+    this.showLobby();
+  }
+
+  /** 主页大厅：顶部信息栏、左右功能栏、中央章节沙盘、开始按钮与底部导航（参考手游大厅布局）。 */
+  private showLobby(): void {
+    this.leaveBattle();
     ensureMetaDay(this.meta, Date.now());
     this.clearBattleLayers();
     this.clearOverlay();
-    this.drawMenuBackdrop(242);
+    const cleared = this.meta.stats.clearedMax;
+    this.lobbyLevel = clamp(cleared + 1, 1, LEVEL_COUNT);
+    this.chapter = Math.min(3, Math.floor((this.lobbyLevel - 1) / 10) + 1);
+    this.renderLobby();
+  }
+
+  private drawLobbyBackdrop(): void {
+    const g = this.bgG;
+    if (!g) return;
+    g.clear();
+    this.refreshArt();
+    const exW = this.extraW();
+    const exH = this.extraH();
+    if (!this.lobbyFrame) {
+      g.fillColor = hex(COL.paper);
+      g.rect(-exW, -exH, this.coverW, this.coverH);
+      g.fill();
+      g.fillColor = hex(COL.ink, 18);
+      g.moveTo(0, 140);
+      g.lineTo(80, 250);
+      g.lineTo(150, 170);
+      g.lineTo(240, 270);
+      g.lineTo(330, 180);
+      g.lineTo(400, 240);
+      g.lineTo(400, 0);
+      g.lineTo(0, 0);
+      g.close();
+      g.fill();
+    }
+    // 底部导航栏底（贴住可视区域底部，高屏时随 extraH 下移）
+    g.fillColor = hex(COL.paperLight, 244);
+    g.rect(-exW, -exH, this.coverW, 58);
+    g.fill();
+    g.strokeColor = hex(COL.gold, 210);
+    g.lineWidth = 1.5;
+    g.moveTo(-exW, 58 - exH);
+    g.lineTo(DESIGN_W + exW, 58 - exH);
+    g.stroke();
+  }
+
+  private renderLobby(): void {
+    this.clearChildren(this.menuLayer);
+    this.clearOverlay();
+    this.drawLobbyBackdrop();
     const layer = this.menuLayer as Node;
     const m = this.meta;
+    const now = Date.now();
+    const cleared = m.stats.clearedMax;
     const mods = computeCombatMods(m);
-    this.addLabelAt(layer, '符符大作战', 23, COL.ink, 200, 688, 240, 30);
-    const resIcons = ['res_coin', 'res_jade', 'res_mat', 'res_book'];
-    if (resIcons.every((n) => !!this.uiFrames[n])) {
-      const chips = [
-        { icon: 'res_coin', value: `${m.coins}`, gx: 58 },
-        { icon: 'res_jade', value: `${m.jade}`, gx: 148 },
-        { icon: 'res_mat', value: `${m.artifactMat}`, gx: 242 },
-        { icon: 'res_book', value: `${m.skillBooks}`, gx: 336 },
-      ];
-      for (const c of chips) {
-        this.addIconAt(layer, c.icon, c.gx - 24, 666, 20);
-        this.addLabelAt(layer, c.value, 11.5, COL.ink, c.gx + 4, 666, 58, 15, { align: 'left' });
-      }
-      this.addLabelAt(layer, `战力 ${combatPowerEstimate(mods)} · 主线 ${m.stats.clearedMax}/30`, 10.5, COL.muted, 200, 648, 370, 15);
+    const lvl = clamp(this.lobbyLevel, 1, LEVEL_COUNT);
+    this.lobbyLevel = lvl;
+    this.chapter = Math.min(3, Math.floor((lvl - 1) / 10) + 1);
+    const def = LEVELS[lvl - 1];
+    // 高屏（如 390×844）多出的高度：底栏贴底、中间内容适度下移；顶栏保持安全区内（避开微信胶囊）
+    const exH = this.extraH();
+    const topY = 684;
+    const midDy = -exH * 0.9;
+
+    // ===== 顶部信息栏 =====
+    this.makePanelAt(layer, 200, topY, 388, 54, COL.paperLight, COL.gold, 14, 242);
+    if (this.uiFrames['avatar_master']) {
+      this.addIconAt(layer, 'avatar_master', 34, topY, 46);
     } else {
-      this.addLabelAt(
-        layer,
-        `金币 ${m.coins} · 符玉 ${m.jade} · 战力 ${combatPowerEstimate(mods)}`,
-        11,
-        COL.inkSoft,
-        200,
-        665,
-        370,
-        15,
-      );
-      this.addLabelAt(
-        layer,
-        `符器材料 ${m.artifactMat} · 技能书 ${m.skillBooks} · 主线 ${m.stats.clearedMax}/30`,
-        10.5,
-        COL.muted,
-        200,
-        649,
-        370,
-        15,
-      );
+      this.makePanelAt(layer, 34, topY, 40, 40, COL.vermilion, COL.goldDark, 20, 255);
+      this.addLabelAt(layer, '符', 20, '#fff6e6', 34, topY, 32, 24);
     }
-    const tiles: { label: string; icon: string; onClick: () => void }[] = [
-      { label: '主线关卡', icon: 'icon_levels', onClick: () => this.showLevels() },
-      { label: '每日符潮', icon: 'icon_daily', onClick: () => this.showDaily() },
-      { label: '材料副本', icon: 'icon_dungeon', onClick: () => this.showDungeons() },
-      { label: '符匣', icon: 'icon_box', onClick: () => this.showBox() },
-      { label: '符器', icon: 'icon_artifact', onClick: () => this.showArtifacts(0) },
-      { label: '技能修炼', icon: 'icon_cultivation', onClick: () => this.showCultivation() },
-      { label: '天赋', icon: 'icon_talent', onClick: () => this.showTalents() },
-      { label: '图鉴', icon: 'icon_codex', onClick: () => this.showCodex('all', 0) },
-      { label: '签到与任务', icon: 'icon_signin', onClick: () => this.showDailyHub('signin') },
-      { label: '返回封面', icon: 'icon_home', onClick: () => this.showHome() },
+    this.addLabelAt(layer, '小符师', 12.5, COL.ink, 62, topY + 10, 88, 16, { align: 'left' });
+    this.addLabelAt(layer, `战力 ${combatPowerEstimate(mods)}`, 9, COL.muted, 62, topY - 7, 88, 12, { align: 'left' });
+    const chips = [
+      { icon: 'res_coin', value: `${m.coins}` },
+      { icon: 'res_jade', value: `${m.jade}` },
+      { icon: 'res_mat', value: `${m.artifactMat}` },
+      { icon: 'res_book', value: `${m.skillBooks}` },
     ];
-    for (let i = 0; i < tiles.length; i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = col === 0 ? 104 : 296;
-      const y = 598 - row * 62;
-      const isBack = i === tiles.length - 1;
-      const node = this.makeButtonAt(layer, x, y, 176, 52, tiles[i].label, tiles[i].onClick, {
-        skin: isBack ? 'ghost' : 'secondary',
-        fontSize: 15,
-        icon: tiles[i].icon,
-      });
-      void node;
+    if (chips.every((c) => !!this.uiFrames[c.icon])) {
+      for (let i = 0; i < chips.length; i++) {
+        const x0 = 152 + i * 59;
+        this.addIconAt(layer, chips[i].icon, x0 + 8, topY, 19);
+        this.addLabelAt(layer, chips[i].value, 9.5, COL.ink, x0 + 19, topY, 38, 13, { align: 'left' });
+      }
+    } else {
+      this.addLabelAt(layer, `金${m.coins} 玉${m.jade} 材${m.artifactMat} 书${m.skillBooks}`, 9.5, COL.ink, 270, topY, 224, 13);
     }
-    // 免费宝箱与清空存档
-    const ready = chestReady(m, Date.now());
-    this.makeButtonAt(layer, 104, 262, 176, 42, ready ? '免费宝箱（可领取）' : '免费宝箱冷却中', () => this.onClaimChest(), {
-      skin: ready ? 'primary' : 'ghost',
-      fontSize: 11.5,
-      disabled: !ready,
-      icon: ready ? 'icon_chest' : undefined,
+
+    // ===== 左侧功能栏 =====
+    this.addSideButton(layer, 40, 530 + midDy, 'icon_box', '符匣', () => this.showBox(), false);
+    this.addSideButton(layer, 40, 452 + midDy, 'icon_artifact', '符器', () => this.showArtifacts(0), false);
+    this.addSideButton(layer, 40, 374 + midDy, 'icon_cultivation', '技能修炼', () => this.showCultivation(), false);
+    this.addSideButton(layer, 40, 296 + midDy, 'icon_talent', '天赋', () => this.showTalents(), false);
+
+    // ===== 右侧功能栏 =====
+    this.addSideButton(layer, 360, 530 + midDy, 'icon_chest', '免费宝箱', () => this.onClaimChest(), chestReady(m, now));
+    this.addSideButton(layer, 360, 452 + midDy, 'icon_codex', '图鉴', () => this.showCodex('all', 0), false);
+    this.addSideButton(layer, 360, 374 + midDy, 'icon_ach', '成就', () => this.showDailyHub('ach'), false);
+    this.addSideButton(layer, 360, 296 + midDy, 'icon_settings', '设置', () => this.openSettings(), false);
+
+    // ===== 章节页签 =====
+    for (let c = 1; c <= 3; c++) {
+      const locked = c > 1 && cleared < (c - 1) * 10;
+      const active = this.chapter === c;
+      this.makeButtonAt(layer, 124 + (c - 1) * 76, 628 + midDy, 70, 24, `第 ${c} 章`, () => this.selectLobbyChapter(c), {
+        skin: active ? 'primary' : locked ? 'ghost' : 'secondary',
+        fontSize: 10.5,
+      });
+    }
+
+    // ===== 中央章节沙盘 =====
+    const stagePanel = this.makePanelAt(layer, 200, 456 + midDy, 240, 300, COL.paperLight, COL.gold, 16, 252);
+    const stageFrame = this.stageFrames[`stage_ch${this.chapter}`];
+    if (stageFrame) {
+      const spNode = new Node('StageArt');
+      spNode.layer = this.node.layer;
+      stagePanel.addChild(spNode);
+      spNode.addComponent(UITransform).setContentSize(228, 288);
+      const sp = spNode.addComponent(Sprite);
+      sp.sizeMode = Sprite.SizeMode.CUSTOM;
+      sp.trim = false;
+      sp.spriteFrame = stageFrame;
+    } else {
+      const fb = new Node('StageFallback');
+      fb.layer = this.node.layer;
+      stagePanel.addChild(fb);
+      fb.addComponent(UITransform).setContentSize(228, 288);
+      const fg = fb.addComponent(Graphics);
+      fg.fillColor = hex('#eadcc2', 255);
+      fg.rect(-114, -144, 228, 288);
+      fg.fill();
+      fg.fillColor = hex(COL.ink, 22);
+      fg.moveTo(-114, -60);
+      fg.lineTo(-40, 30);
+      fg.lineTo(20, -30);
+      fg.lineTo(80, 50);
+      fg.lineTo(114, 0);
+      fg.lineTo(114, -144);
+      fg.lineTo(-114, -144);
+      fg.close();
+      fg.fill();
+      this.addLabel(fb, '符符大作战', 20, COL.vermilionDark, 0, 0, 200, 28);
+    }
+    const infoPill = this.makePanel(stagePanel, 0, 116, 216, 42, COL.paperLight, COL.gold, 10, 242);
+    this.addLabel(infoPill, `第 ${lvl} 关 · ${def.name}`, 12.5, COL.ink, 0, 8, 204, 18);
+    this.addLabel(infoPill, def.tagline, 8.5, COL.muted, 0, -9, 204, 12);
+    const leftArrow = this.makePanel(stagePanel, -102, 4, 28, 46, COL.paperLight, COL.goldDark, 10, 232);
+    this.addLabel(leftArrow, '‹', 24, COL.ink, 0, 1, 24, 30);
+    this.makeTouchArea(leftArrow, () => this.cycleLobbyLevel(-1));
+    const rightArrow = this.makePanel(stagePanel, 102, 4, 28, 46, COL.paperLight, COL.goldDark, 10, 232);
+    this.addLabel(rightArrow, '›', 24, COL.ink, 0, 1, 24, 30);
+    this.makeTouchArea(rightArrow, () => this.cycleLobbyLevel(1));
+    const rec = this.progress.records[String(lvl)];
+    const unlocked = lvl <= cleared + 1;
+    const statusText = !unlocked
+      ? `未解锁 · 先通关第 ${lvl - 1} 关`
+      : rec
+        ? `最佳 ${fmtTime(rec.bestTime)} · 符界 ${rec.bestHpPct.toFixed(1)}%`
+        : '未通关 · 点击开始挑战';
+    const statusPill = this.makePanel(stagePanel, 0, -128, 214, 24, COL.paperLight, unlocked ? COL.goldDark : COL.muted, 10, 240);
+    this.addLabel(statusPill, statusText, 9.5, !unlocked ? COL.muted : rec ? COL.jade : COL.vermilion, 0, 0, 204, 14);
+    this.makeTouchArea(stagePanel, () => this.onLobbyStart());
+
+    // ===== 章节进度卡 =====
+    for (let c = 1; c <= 3; c++) {
+      const x = 122 + (c - 1) * 78;
+      const cCleared = clamp(cleared - (c - 1) * 10, 0, 10);
+      const locked = c > 1 && cleared < (c - 1) * 10;
+      const active = this.chapter === c;
+      const card = this.makePanelAt(
+        layer,
+        x,
+        266 + midDy,
+        72,
+        36,
+        COL.paperLight,
+        active ? COL.goldDark : locked ? '#c0b5a2' : COL.gold,
+        10,
+        232,
+      );
+      this.addLabel(card, `第${c}章 ${cCleared}/10`, 9.5, active ? COL.vermilionDark : locked ? COL.muted : COL.ink, 0, 0, 66, 13);
+      this.makeTouchArea(card, () => this.selectLobbyChapter(c));
+    }
+
+    // ===== 开始按钮与说明 =====
+    this.makeButtonAt(layer, 200, 198 + midDy, 236, 54, '开始游戏', () => this.onLobbyStart(), {
+      skin: 'gold',
+      fontSize: 20,
+      icon: this.uiFrames['icon_start'] ? 'icon_start' : undefined,
     });
-    this.makeButtonAt(layer, 296, 262, 176, 42, '清空存档', () => this.confirmResetSave(), { skin: 'ghost', fontSize: 12.5 });
-    const dailyTip = this.dailySummaryText();
-    this.addLabelAt(layer, dailyTip, 10.5, COL.inkSoft, 200, 210, 360, 16);
-    this.addLabelAt(layer, '轻点敌人集火+10%（预警目标定符+15%）· 集火目标死亡自动转移', 9.5, COL.muted, 200, 186, 372, 14);
-    this.addLabelAt(layer, '广告位未开通：复活、翻倍与广告抽当前不可用，所有关卡均可零广告体验', 9.5, COL.muted, 200, 164, 372, 14);
+    const hintPanel = this.makePanelAt(layer, 200, 152 + midDy, 288, 22, COL.paperLight, COL.gold, 8, 225);
+    this.addLabel(hintPanel, `当前第 ${lvl} 关 · 已通关 ${cleared}/30 · 纯 IAA 无充值`, 9.5, COL.inkSoft, 0, 0, 278, 14);
+
+    // ===== 底部导航 =====
+    const signinReady = signinClaimable(m, now);
+    this.addNavTab(layer, 44, 'icon_home', '主厅', true, () => this.showHome(), false);
+    this.addNavTab(layer, 122, 'icon_levels', '主线', false, () => this.showLevels(), false);
+    this.addNavTab(layer, 200, 'icon_daily', '符潮', false, () => this.showDaily(), false);
+    this.addNavTab(layer, 278, 'icon_dungeon', '副本', false, () => this.showDungeons(), false);
+    this.addNavTab(layer, 356, 'icon_signin', '任务', false, () => this.showDailyHub('signin'), signinReady);
+  }
+
+  private addBadge(node: Node, x: number, y: number): void {
+    const dot = new Node('Badge');
+    dot.layer = this.node.layer;
+    node.addChild(dot);
+    dot.addComponent(UITransform).setContentSize(12, 12);
+    dot.setPosition(x, y, 0);
+    const g = dot.addComponent(Graphics);
+    g.fillColor = hex(COL.vermilion, 255);
+    g.circle(0, 0, 5);
+    g.fill();
+    g.strokeColor = hex('#fff6e6', 255);
+    g.lineWidth = 1.5;
+    g.circle(0, 0, 5);
+    g.stroke();
+  }
+
+  private addSideButton(layer: Node, x: number, y: number, icon: string, label: string, onClick: () => void, badge: boolean): void {
+    const node = this.makePanelAt(layer, x, y, 64, 68, COL.paperLight, COL.gold, 12, 234);
+    this.addIcon(node, icon, 0, 9, 38);
+    this.addLabel(node, label, 9.5, COL.ink, 0, -21, 58, 14);
+    if (badge) this.addBadge(node, 24, 25);
+    this.makeTouchArea(node, onClick);
+  }
+
+  private addNavTab(layer: Node, x: number, icon: string, label: string, active: boolean, onClick: () => void, badge: boolean): void {
+    const tab = new Node('NavTab');
+    tab.layer = this.node.layer;
+    layer.addChild(tab);
+    tab.addComponent(UITransform).setContentSize(74, 54);
+    tab.setPosition(shift(x, 29 - this.extraH()));
+    if (active) this.makePanel(tab, 0, 0, 62, 46, COL.vermilion, COL.gold, 10, 242);
+    this.addIcon(tab, icon, 0, 7, 26);
+    this.addLabel(tab, label, 9.5, active ? '#fff6e6' : COL.inkSoft, 0, -15, 66, 12);
+    if (badge) this.addBadge(tab, 23, 20);
+    this.makeTouchArea(tab, onClick);
+  }
+
+  private selectLobbyChapter(c: number): void {
+    const cleared = this.meta.stats.clearedMax;
+    if (c > 1 && cleared < (c - 1) * 10) {
+      this.openToast('章节未解锁', [`通关第 ${(c - 1) * 10} 关后解锁第 ${c} 章`], () => this.showLobby());
+      return;
+    }
+    this.chapter = c;
+    this.lobbyLevel = clamp(cleared + 1, (c - 1) * 10 + 1, c * 10);
+    this.renderLobby();
+  }
+
+  private cycleLobbyLevel(delta: number): void {
+    const start = (this.chapter - 1) * 10 + 1;
+    const end = this.chapter * 10;
+    let next = this.lobbyLevel + delta;
+    if (next < start) next = end;
+    else if (next > end) next = start;
+    this.lobbyLevel = next;
+    this.renderLobby();
+  }
+
+  private onLobbyStart(): void {
+    const lvl = this.lobbyLevel;
+    const cleared = this.meta.stats.clearedMax;
+    if (lvl > cleared + 1) {
+      this.openToast('关卡未解锁', [`先通关第 ${lvl - 1} 关，解锁第 ${lvl} 关`], () => this.renderLobby());
+      return;
+    }
+    this.pendingMode = 'main';
+    this.pendingLevel = lvl;
+    this.pendingMains = lvl === 1 ? [...TUTORIAL_MAINS] : [...MAIN_IDS];
+    this.showMains();
+  }
+
+  private openSettings(): void {
+    this.openChoiceToast(
+      '设置',
+      ['玩法：轻点敌人集火 +10%，预警目标定符 +15%；万符迸发可切手动。', '清空存档会重置主线、符器、符匣、天赋、签到与成就，且不可恢复。'],
+      [
+        { label: '清空存档', onClick: () => this.doResetSave() },
+        { label: '取消', onClick: () => {} },
+      ],
+    );
   }
 
   private dailySummaryText(): string {

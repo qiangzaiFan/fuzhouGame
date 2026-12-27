@@ -77,10 +77,10 @@ def main() -> int:
     for base, _dirs, files in os.walk(res_dir):
         res_files.extend(files)
     res_config = open(os.path.join(res_dir, "config.json"), encoding="utf-8").read()
-    for token in ["home_key", "battle_bg", "box_art", "menu_bg"]:
+    for token in ["home_key", "battle_bg", "box_art", "menu_bg", "lobby_bg", "stage_ch1", "stage_ch2", "stage_ch3"]:
         check(any(token in n or n.endswith(".jpg") for n in res_files) or token in res_config,
               f"resources bundle 缺少资源: {token}")
-    for token in ["ui/icon_levels", "ui/res_coin", "ui/school_shoot_01"]:
+    for token in ["ui/icon_levels", "ui/res_coin", "ui/school_shoot_01", "ui/avatar_master", "ui/icon_start"]:
         check(token in res_config or any(token.split("/")[-1] in n for n in res_files),
               f"resources bundle 缺少 UI 资源: {token}")
     info["resourcesFiles"] = len(res_files)
