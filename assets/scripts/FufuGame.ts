@@ -1,5 +1,7 @@
 import {
   _decorator,
+  AudioClip,
+  AudioSource,
   Button,
   Color,
   Component,
@@ -109,16 +111,16 @@ const { ccclass } = _decorator;
 const COL = {
   paper: '#f3e9d6',
   paperLight: '#fbf4e6',
-  ink: '#352a24',
-  inkSoft: '#4a3b31',
-  muted: '#8a7a68',
+  ink: '#231914',
+  inkSoft: '#392b22',
+  muted: '#665342',
   pale: '#e6d8bf',
-  vermilion: '#a63b2a',
-  vermilionDark: '#7a2a1f',
-  jade: '#2f7d6a',
-  gold: '#c9913a',
-  goldDark: '#8f6520',
-  blue: '#3f6f9c',
+  vermilion: '#9f2f1e',
+  vermilionDark: '#6d1f15',
+  jade: '#1e6655',
+  gold: '#c58b2f',
+  goldDark: '#775016',
+  blue: '#2f5d88',
   night: '#1f1712',
 };
 
@@ -130,6 +132,35 @@ const KIND_COLOR: Record<string, string> = {
   common: '#6b5a48',
   trick: '#7a4a7a',
   supply: COL.muted,
+};
+
+const KIND_LABEL: Record<string, string> = {
+  core: '核心',
+  affix: '词条',
+  body: '本体',
+  synth: '合成',
+  common: '通用',
+  trick: '符诀',
+  supply: '补给',
+};
+
+const KIND_GLYPH: Record<string, string> = {
+  core: '核',
+  affix: '诀',
+  body: '体',
+  synth: '合',
+  common: '通',
+  trick: '变',
+  supply: '补',
+};
+
+const EMBLEM_BY_BODY: Record<string, string> = {
+  shoot_01: 'school_shoot_01',
+  shoot_02: 'school_shoot_02',
+  shoot_03: 'school_shoot_03',
+  shoot_04: 'school_shoot_04',
+  summon_01: 'school_summon_01',
+  summon_02: 'school_summon_02',
 };
 
 const UI_ART_NAMES: readonly string[] = [
@@ -247,6 +278,16 @@ export class FufuGame extends Component {
   private hudLayer: Node | null = null;
   private overlayLayer: Node | null = null;
   private fxLabelLayer: Node | null = null;
+  private uiFxG: Graphics | null = null;
+  private uiBursts: { kind: 'ring' | 'spark'; x: number; y: number; t: number; ttl: number; color: string; r: number; vx: number; vy: number }[] = [];
+  private uiPulses: { node: Node; base: Vec3; t: number; ttl: number; from: number; peak: number }[] = [];
+
+  private sfxSource: AudioSource | null = null;
+  private bgmSource: AudioSource | null = null;
+  private audioClips: Record<string, AudioClip> = {};
+  private currentBgm = '';
+  private lastSfxAt: Record<string, number> = {};
+  private userInteracted = false;
 
   private floaterPool: Label[] = [];
   private bannerTitle: Label | null = null;
@@ -261,6 +302,8 @@ export class FufuGame extends Component {
   private hintLabel: Label | null = null;
   private autoLabel: Label | null = null;
   private ultLabel: Label | null = null;
+  private ultSubLabel: Label | null = null;
+  private autoButtonNode: Node | null = null;
   private ultG: Graphics | null = null;
 
   private paused = false;
@@ -283,9 +326,12 @@ export class FufuGame extends Component {
     this.buildLayers();
     this.layout();
     this.node.on(Node.EventType.TOUCH_END, this.onCanvasTouch, this);
+    this.node.on(Node.EventType.TOUCH_START, this.onFirstInteract, this);
     view.on('canvas-resize', this.layout, this);
     (globalThis as unknown as { __fufu?: FufuGame }).__fufu = this;
+    this.setupAudio();
     this.loadArt();
+    this.loadAudio();
     const now = Date.now();
     ensureMetaDay(this.meta, now);
     if (this.meta.lastSeenAt > 0) {
@@ -307,6 +353,7 @@ export class FufuGame extends Component {
 
   onDestroy(): void {
     this.node.off(Node.EventType.TOUCH_END, this.onCanvasTouch, this);
+    this.node.off(Node.EventType.TOUCH_START, this.onFirstInteract, this);
     view.off('canvas-resize', this.layout, this);
     const holder = globalThis as unknown as { __fufu?: FufuGame };
     if (holder.__fufu === this) delete holder.__fufu;
@@ -371,6 +418,7 @@ export class FufuGame extends Component {
     this.hudLayer = this.addLayer(this.node, 'HudLayer');
     this.fxLabelLayer = this.addLayer(this.node, 'FxLabelLayer');
     this.overlayLayer = this.addLayer(this.node, 'OverlayLayer');
+    this.uiFxG = this.addFullGraphics(this.node, 'UiFxGraphics');
 
     const fxParent = this.fxLabelLayer as Node;
     for (let i = 0; i < 22; i++) {
@@ -381,6 +429,7 @@ export class FufuGame extends Component {
       const label = node.addComponent(Label);
       label.useSystemFont = true;
       label.fontFamily = 'sans-serif';
+      label.isBold = true;
       label.fontSize = 13;
       label.lineHeight = 16;
       label.horizontalAlign = Label.HorizontalAlign.CENTER;
@@ -450,8 +499,10 @@ export class FufuGame extends Component {
     const label = node.addComponent(Label);
     label.useSystemFont = true;
     label.fontFamily = 'sans-serif';
-    label.fontSize = size;
-    label.lineHeight = Math.round(size * 1.3);
+    label.isBold = true;
+    const fontSize = size < 10 ? 10 : size;
+    label.fontSize = fontSize;
+    label.lineHeight = Math.round(fontSize * 1.32);
     label.string = text;
     label.color = hex(color, alpha);
     label.horizontalAlign =
@@ -517,6 +568,59 @@ export class FufuGame extends Component {
     return this.makePanel(parent, gx - DESIGN_W / 2, gy - DESIGN_H / 2, w, h, fill, border, radius, alpha);
   }
 
+  private makeOrnatePanelAt(
+    parent: Node,
+    gx: number,
+    gy: number,
+    w: number,
+    h: number,
+    fill: string,
+    border: string,
+    radius = 18,
+    alpha = 252,
+  ): Node {
+    const node = new Node('Frame');
+    node.layer = this.node.layer;
+    parent.addChild(node);
+    node.addComponent(UITransform).setContentSize(w, h);
+    node.setPosition(gx - DESIGN_W / 2, gy - DESIGN_H / 2, 0);
+    const g = node.addComponent(Graphics);
+    g.fillColor = hex('#0b0705', 96);
+    g.roundRect(-w / 2 + 1, -h / 2 - 5, w, h, radius);
+    g.fill();
+    g.fillColor = hex(fill, alpha);
+    g.roundRect(-w / 2, -h / 2, w, h, radius);
+    g.fill();
+    if (border) {
+      g.strokeColor = hex(border, 230);
+      g.lineWidth = 2;
+      g.roundRect(-w / 2, -h / 2, w, h, radius);
+      g.stroke();
+      g.strokeColor = hex(border, 88);
+      g.lineWidth = 1;
+      g.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10, Math.max(3, radius - 4));
+      g.stroke();
+    }
+    return node;
+  }
+
+  private makeBadge(
+    parent: Node,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    text: string,
+    fill: string,
+    textColor: string,
+    fontSize = 10,
+    radius = 8,
+  ): Node {
+    const node = this.makePanel(parent, x, y, w, h, fill, '', radius, 255);
+    this.addLabel(node, text, fontSize, textColor, 0, 0, w - 6, h - 2);
+    return node;
+  }
+
   private addIcon(parent: Node, name: string, localX: number, localY: number, size: number, alpha = 255): Node | null {
     const frame = this.uiFrames[name];
     if (!frame) return null;
@@ -546,7 +650,7 @@ export class FufuGame extends Component {
     h: number,
     text: string,
     onClick: () => void,
-    opts?: { skin?: 'primary' | 'secondary' | 'ghost' | 'gold'; fontSize?: number; disabled?: boolean; icon?: string },
+    opts?: { skin?: 'primary' | 'secondary' | 'ghost' | 'gold' | 'ink'; fontSize?: number; disabled?: boolean; icon?: string },
   ): Node {
     const skin = opts?.skin ?? 'primary';
     const disabled = !!opts?.disabled;
@@ -558,7 +662,9 @@ export class FufuGame extends Component {
           ? COL.paperLight
           : skin === 'gold'
             ? '#e2a53a'
-            : '#e8dcc6';
+            : skin === 'ink'
+              ? '#2f221a'
+              : '#e8dcc6';
     const border = disabled
       ? '#b7ab99'
       : skin === 'primary'
@@ -567,8 +673,10 @@ export class FufuGame extends Component {
           ? COL.goldDark
           : skin === 'gold'
             ? COL.goldDark
-            : COL.muted;
-    const textColor = disabled ? '#7d7264' : skin === 'primary' ? '#fff6e6' : '#2b1a0c';
+            : skin === 'ink'
+              ? '#c99645'
+              : COL.muted;
+    const textColor = disabled ? '#7d7264' : skin === 'primary' || skin === 'ink' ? '#fff6e6' : '#2b1a0c';
     const node = this.makePanelAt(parent, gx, gy, w, h, fill, border, 12, 255);
     const iconNode = opts?.icon && !disabled ? this.addIcon(node, opts.icon, -w / 2 + Math.min(25, h * 0.46), 0, Math.min(30, h - 14)) : null;
     if (iconNode) {
@@ -578,9 +686,14 @@ export class FufuGame extends Component {
     }
     if (!disabled) {
       const button = node.addComponent(Button);
-      button.transition = Button.Transition.SCALE;
-      button.zoomScale = 0.96;
-      node.on(Button.EventType.CLICK, onClick, this);
+      button.transition = Button.Transition.NONE;
+      node.on(Button.EventType.CLICK, () => {
+        this.playUiClick();
+        this.bounceNode(node);
+        const p = node.position;
+        this.spawnClickFx(p.x + DESIGN_W / 2, p.y + DESIGN_H / 2, COL.gold, true);
+        onClick();
+      }, this);
     }
     return node;
   }
@@ -588,6 +701,11 @@ export class FufuGame extends Component {
   private makeTouchArea(node: Node, onClick: () => void): void {
     node.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
       e.propagationStopped = true;
+      this.playUiClick();
+      const ui = node.getComponent(UITransform);
+      if (ui && ui.width <= 200 && ui.height <= 160) this.bounceNode(node);
+      const p = node.position;
+      this.spawnClickFx(p.x + DESIGN_W / 2, p.y + DESIGN_H / 2, COL.gold, true);
       onClick();
     });
   }
@@ -617,6 +735,8 @@ export class FufuGame extends Component {
     this.hintLabel = null;
     this.autoLabel = null;
     this.ultLabel = null;
+    this.ultSubLabel = null;
+    this.autoButtonNode = null;
     this.ultG = null;
   }
 
@@ -688,6 +808,226 @@ export class FufuGame extends Component {
         if (uiPending === 0 && this.screen !== 'battle') this.refreshCurrentScreen();
       });
     }
+  }
+
+  // ============================== 原创音频（BGM/音效） ==============================
+
+  private setupAudio(): void {
+    const sfxNode = new Node('SfxAudio');
+    sfxNode.layer = this.node.layer;
+    this.node.addChild(sfxNode);
+    this.sfxSource = sfxNode.addComponent(AudioSource);
+    this.sfxSource.playOnAwake = false;
+    this.sfxSource.volume = 0.9;
+    const bgmNode = new Node('BgmAudio');
+    bgmNode.layer = this.node.layer;
+    this.node.addChild(bgmNode);
+    this.bgmSource = bgmNode.addComponent(AudioSource);
+    this.bgmSource.playOnAwake = false;
+    this.bgmSource.loop = true;
+    this.bgmSource.volume = 0.52;
+  }
+
+  private loadAudio(): void {
+    const names = [
+      'bgm_home',
+      'bgm_battle',
+      'sfx_click',
+      'sfx_pick',
+      'sfx_denied',
+      'sfx_hit',
+      'sfx_crit',
+      'sfx_kill',
+      'sfx_kill_big',
+      'sfx_hurt',
+      'sfx_dingfu',
+      'sfx_ult',
+      'sfx_boss_phase',
+      'sfx_boss_warn',
+      'sfx_wave',
+      'sfx_reward',
+      'sfx_victory',
+      'sfx_defeat',
+    ];
+    for (const name of names) {
+      resources.load(`audio/${name}`, AudioClip, (err: Error | null, clip: AudioClip) => {
+        if (err || !clip) return;
+        this.audioClips[name] = clip;
+        if (name === 'bgm_home' || name === 'bgm_battle') this.syncBgm();
+      });
+    }
+  }
+
+  private onFirstInteract(): void {
+    this.userInteracted = true;
+    if (this.bgmSource && this.bgmSource.clip && !this.bgmSource.playing) this.tryPlayBgm();
+  }
+
+  private tryPlayBgm(): void {
+    if (!this.bgmSource || !this.bgmSource.clip) return;
+    if (this.bgmSource.playing) return;
+    try {
+      this.bgmSource.play();
+    } catch {
+      // 浏览器自动播放策略拦截时，首次触摸会重试
+    }
+  }
+
+  private syncBgm(): void {
+    if (!this.bgmSource) return;
+    const onResult = this.screen === 'battle' && !!this.battle && (this.battle.state === 'victory' || this.battle.state === 'defeat');
+    const want = this.screen === 'battle' && !onResult && this.audioClips['bgm_battle'] ? 'bgm_battle' : 'bgm_home';
+    const clip = this.audioClips[want];
+    if (!clip) return;
+    if (this.currentBgm === want) {
+      if (this.userInteracted && !this.bgmSource.playing) this.tryPlayBgm();
+      return;
+    }
+    this.currentBgm = want;
+    try {
+      this.bgmSource.stop();
+    } catch {
+      // ignore
+    }
+    this.bgmSource.clip = clip;
+    this.bgmSource.loop = true;
+    this.bgmSource.volume = want === 'bgm_battle' ? 0.42 : 0.52;
+    this.tryPlayBgm();
+  }
+
+  private playSfx(name: string, volume = 0.8, minGapMs = 0): void {
+    if (!this.sfxSource) return;
+    const clip = this.audioClips[name];
+    if (!clip) return;
+    const now = Date.now();
+    if (minGapMs > 0 && now - (this.lastSfxAt[name] || 0) < minGapMs) return;
+    this.lastSfxAt[name] = now;
+    this.userInteracted = true;
+    if (this.bgmSource && this.bgmSource.clip && !this.bgmSource.playing) this.tryPlayBgm();
+    try {
+      this.sfxSource.playOneShot(clip, clamp(volume, 0, 1));
+    } catch {
+      // ignore audio backend errors
+    }
+  }
+
+  private playUiClick(): void {
+    this.playSfx('sfx_click', 0.55, 28);
+  }
+
+  private drainBattleSfx(): void {
+    const b = this.battle;
+    if (!b || !Array.isArray(b.sfxEvents) || b.sfxEvents.length === 0) return;
+    const events = b.sfxEvents.splice(0, b.sfxEvents.length);
+    for (const ev of events) {
+      if (ev === 'hit') this.playSfx('sfx_hit', 0.5, 48);
+      else if (ev === 'crit') this.playSfx('sfx_crit', 0.62, 55);
+      else if (ev === 'kill') this.playSfx('sfx_kill', 0.55, 55);
+      else if (ev === 'kill_big') this.playSfx('sfx_kill_big', 0.72, 110);
+      else if (ev === 'hurt') this.playSfx('sfx_hurt', 0.65, 160);
+      else if (ev === 'dingfu') this.playSfx('sfx_dingfu', 0.75, 110);
+      else if (ev === 'ult') this.playSfx('sfx_ult', 0.86, 160);
+      else if (ev === 'boss_phase') this.playSfx('sfx_boss_phase', 0.9, 260);
+      else if (ev === 'boss_warn') this.playSfx('sfx_boss_warn', 0.82, 260);
+      else if (ev === 'wave') this.playSfx('sfx_wave', 0.55, 180);
+    }
+  }
+
+  // ============================== 点击动效（回弹 + 金墨扩散 + 火花） ==============================
+
+  private animateScale(node: Node, from = 0.94, peak = 1.04, ttl = 0.28): void {
+    if (!node || !node.isValid) return;
+    this.uiPulses = this.uiPulses.filter((p) => p.node !== node && p.node.isValid);
+    const base = node.scale.clone();
+    node.setScale(base.x * from, base.y * from, 1);
+    this.uiPulses.push({ node, base, t: 0, ttl, from, peak });
+  }
+
+  private bounceNode(node: Node): void {
+    this.animateScale(node, 0.94, 1.04, 0.28);
+  }
+
+  private popIn(node: Node): void {
+    this.animateScale(node, 0.88, 1.03, 0.24);
+  }
+
+  private spawnClickFx(gx: number, gy: number, color = COL.gold, strong = true): void {
+    this.uiBursts.push({
+      kind: 'ring',
+      x: gx,
+      y: gy,
+      t: 0,
+      ttl: strong ? 0.34 : 0.26,
+      color,
+      r: strong ? 30 : 20,
+      vx: 0,
+      vy: 0,
+    });
+    const count = strong ? 6 : 3;
+    for (let i = 0; i < count; i++) {
+      const ang = -Math.PI / 2 + (i - (count - 1) / 2) * 0.62 + (Math.random() - 0.5) * 0.3;
+      const sp = 42 + Math.random() * 42;
+      this.uiBursts.push({
+        kind: 'spark',
+        x: gx,
+        y: gy,
+        t: 0,
+        ttl: 0.36 + Math.random() * 0.16,
+        color: i % 2 ? COL.gold : '#fff2cf',
+        r: strong ? 2.6 : 2.0,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp - 16,
+      });
+    }
+    if (this.uiBursts.length > 90) this.uiBursts.splice(0, this.uiBursts.length - 90);
+  }
+
+  private updateUiFx(dt: number): void {
+    if (this.uiPulses.length > 0) {
+      const keep: typeof this.uiPulses = [];
+      for (const p of this.uiPulses) {
+        if (!p.node || !p.node.isValid) continue;
+        p.t += dt;
+        const q = clamp(p.t / p.ttl, 0, 1);
+        let s: number;
+        if (q < 0.32) s = p.from + (p.peak - p.from) * (q / 0.32);
+        else if (q < 0.72) s = p.peak + (1 - p.peak) * ((q - 0.32) / 0.4);
+        else s = 1;
+        p.node.setScale(p.base.x * s, p.base.y * s, 1);
+        if (q < 1) keep.push(p);
+        else p.node.setScale(p.base.x, p.base.y, 1);
+      }
+      this.uiPulses = keep;
+    }
+    const g = this.uiFxG;
+    if (!g) return;
+    g.clear();
+    if (this.uiBursts.length === 0) return;
+    const keepB: typeof this.uiBursts = [];
+    for (const e of this.uiBursts) {
+      e.t += dt;
+      const q = clamp(e.t / e.ttl, 0, 1);
+      if (q >= 1) continue;
+      if (e.kind === 'ring') {
+        const r = e.r * (0.38 + 0.95 * q);
+        g.strokeColor = hex(e.color, Math.round(230 * (1 - q)));
+        g.lineWidth = 2.6 * (1 - q) + 0.8;
+        g.circle(e.x, e.y, r);
+        g.stroke();
+        g.strokeColor = hex('#fff6e6', Math.round(150 * (1 - q)));
+        g.lineWidth = 1.2;
+        g.circle(e.x, e.y, r * 0.66);
+        g.stroke();
+      } else {
+        const x = e.x + e.vx * e.t;
+        const y = e.y + e.vy * e.t + 30 * e.t * e.t;
+        g.fillColor = hex(e.color, Math.round(245 * (1 - q)));
+        g.circle(x, y, Math.max(0.8, e.r * (1 - q)));
+        g.fill();
+      }
+      keepB.push(e);
+    }
+    this.uiBursts = keepB;
   }
 
   private refreshArt(): void {
@@ -1309,7 +1649,7 @@ export class FufuGame extends Component {
       if (this.uiFrames[emblemName]) this.addIcon(node, emblemName, 56, 44, 46);
       this.addLabel(node, def.name, 17, COL.vermilionDark, -80, 46, 160, 24, { align: 'left' });
       this.addLabel(node, `${def.role} · ${def.route === 'shoot' ? '飞引' : '召灵'}`, 9.5, COL.jade, -80, 27, 160, 14, { align: 'left' });
-      this.addLabel(node, suitShort(id), 9.5, COL.inkSoft, -82, -7, 156, 44, { align: 'left', wrap: true });
+      this.addLabel(node, suitShort(id), 9.5, COL.inkSoft, -84, -7, 164, 44, { align: 'left', wrap: true });
       this.addLabel(node, `蜕变：${def.evolvedName}`, 8.5, COL.muted, -80, -52, 160, 12, { align: 'left' });
       this.makeTouchArea(node, () => this.startBattle(this.pendingMode, this.pendingLevel, id));
     });
@@ -1839,37 +2179,48 @@ export class FufuGame extends Component {
 
   private setupBattleHud(): void {
     const layer = this.hudLayer as Node;
-    this.topLabel = this.addLabelAt(layer, '', 12.5, COL.ink, 172, 697, 300, 18);
-    this.bossLabel = this.addLabelAt(layer, '', 10.5, COL.vermilionDark, 200, 621, 280, 14);
-    this.makeButtonAt(layer, 362, 697, 58, 24, '暂停', () => this.openPause(), { skin: 'ghost', fontSize: 11.5 });
-    this.hpLabel = this.addLabelAt(layer, '', 9.5, '#fff6e6', 200, 688, 300, 12);
-    this.expLabel = this.addLabelAt(layer, '', 9.5, COL.goldDark, 18, 655, 190, 14, { align: 'left' });
-    this.energyLabel = this.addLabelAt(layer, '', 9.5, COL.vermilionDark, 382, 655, 190, 14, { align: 'right' });
-    this.buildLabel = this.addLabelAt(layer, '', 10.5, COL.inkSoft, 200, 639, 372, 16);
-    this.makeButtonAt(layer, 78, 66, 96, 34, '自动:开', () => {
+    this.addLabelAt(layer, '战', 10, '#fff6e6', 34, 695, 16, 14);
+    this.topLabel = this.addLabelAt(layer, '', 12.5, COL.ink, 52, 695, 232, 18, { align: 'left' });
+    this.bossLabel = this.addLabelAt(layer, '', 10, COL.vermilionDark, 200, 613, 300, 14);
+    this.makeButtonAt(layer, 355, 695, 54, 24, '暂停', () => this.openPause(), { skin: 'ink', fontSize: 11 });
+    this.hpLabel = this.addLabelAt(layer, '', 10, '#fff8ea', 200, 679, 320, 13);
+    this.expLabel = this.addLabelAt(layer, '', 9.2, COL.goldDark, 24, 660, 168, 12, { align: 'left' });
+    this.energyLabel = this.addLabelAt(layer, '', 9.2, COL.vermilionDark, 376, 660, 168, 12, { align: 'right' });
+    this.buildLabel = this.addLabelAt(layer, '', 10, COL.inkSoft, 200, 635, 344, 14);
+
+    const autoNode = this.makeButtonAt(layer, 76, 88, 112, 38, '自动施放 · 开', () => {
       const b = this.battle;
       if (!b) return;
       const on = b.toggleAutoUlt();
-      if (this.autoLabel) this.autoLabel.string = `自动:${on ? '开' : '关'}`;
-    }, { skin: 'secondary', fontSize: 12.5 });
-    const autoNode = layer.children[layer.children.length - 1];
-    const autoLblNode = autoNode?.children.find((c) => c.getComponent(Label));
+      if (this.autoLabel) this.autoLabel.string = `自动施放 · ${on ? '开' : '关'}`;
+    }, { skin: 'ink', fontSize: 10.5 });
+    this.autoButtonNode = autoNode;
+    const autoLblNode = autoNode.children.find((c) => c.getComponent(Label));
     this.autoLabel = autoLblNode ? autoLblNode.getComponent(Label) : null;
 
     const ultNode = new Node('UltButton');
     ultNode.layer = this.node.layer;
     layer.addChild(ultNode);
     ultNode.addComponent(UITransform).setContentSize(104, 104);
-    ultNode.setPosition(shift(336, 68));
+    ultNode.setPosition(shift(333, 88));
     this.ultG = ultNode.addComponent(Graphics);
-    this.ultLabel = this.addLabel(ultNode, '万符', 15, '#fff6e6', 0, 4, 90, 20);
-    this.addLabel(ultNode, '迸发', 10.5, '#fff6e6', 0, -10, 90, 14);
+    this.ultLabel = this.addLabel(ultNode, '万符', 16, '#fff6e6', 0, 5, 88, 20);
+    this.ultSubLabel = this.addLabel(ultNode, '蓄能中', 9.5, '#f0d9a8', 0, -12, 88, 13);
     ultNode.on(Node.EventType.TOUCH_START, this.onUltStart, this);
     ultNode.on(Node.EventType.TOUCH_MOVE, this.onUltMove, this);
     ultNode.on(Node.EventType.TOUCH_END, this.onUltEnd, this);
     ultNode.on(Node.EventType.TOUCH_CANCEL, this.onUltCancel, this);
 
-    this.hintLabel = this.addLabelAt(layer, '轻点敌人集火+10%（预警目标定符+15%）· 大招可切手动瞄点', 9.5, COL.muted, 200, 20, 372, 14);
+    this.hintLabel = this.addLabelAt(
+      layer,
+      '轻点敌人集火 +10% · 预警目标定符 +15% · 长按大招可拖拽瞄准',
+      9,
+      COL.muted,
+      200,
+      21 - this.extraH(),
+      330,
+      14,
+    );
   }
 
   private onBattleEnd(): void {
@@ -1877,6 +2228,7 @@ export class FufuGame extends Component {
     if (!b || !b.result) return;
     const res = b.result;
     const now = Date.now();
+    this.playSfx(res.victory ? 'sfx_victory' : 'sfx_defeat', 0.82, 300);
     ensureMetaDay(this.meta, now);
     let rew: RewardSummary;
     if (res.mode === 'main') {
@@ -1898,6 +2250,7 @@ export class FufuGame extends Component {
     this.overlayKind = 'result';
     this.addDim(layer);
     const panel = this.makePanelAt(layer, 200, 366, 360, 462, COL.paperLight, res.victory ? COL.goldDark : COL.muted, 18, 252);
+    this.popIn(panel);
     this.addLabel(panel, res.victory ? '通关成功' : '守阵失败', 27, res.victory ? COL.vermilionDark : COL.ink, 0, 190, 300, 38);
     const modeLabel =
       res.mode === 'main'
@@ -1990,6 +2343,7 @@ export class FufuGame extends Component {
     this.overlayKind = 'pause';
     this.addDim(layer);
     const panel = this.makePanelAt(layer, 200, 356, 310, 316, COL.paperLight, COL.goldDark, 18, 252);
+    this.popIn(panel);
     this.addLabel(panel, '已暂停', 24, COL.ink, 0, 112, 220, 34);
     this.addLabel(panel, '战斗、伤害、冷却、充能全部停止', 11, COL.muted, 0, 82, 270, 18);
     this.makeButtonAt(layer, 200, 362, 190, 42, '继续战斗', () => {
@@ -2020,6 +2374,12 @@ export class FufuGame extends Component {
     }
   }
 
+  private offerEmblem(key: string): string | null {
+    const [kind, id] = key.split(':');
+    if (kind === 'core' || kind === 'body' || kind === 'synth') return EMBLEM_BY_BODY[id] || null;
+    return null;
+  }
+
   private buildPickOverlay(): void {
     const b = this.battle;
     if (!b || !b.activePick) return;
@@ -2030,46 +2390,126 @@ export class FufuGame extends Component {
     const ctx = b.activePick;
     const title =
       ctx.source === 'elite' ? `精英三选二 · 还需领取 ${ctx.remaining} 张` : ctx.source === 'levelup' ? '符珠升级 · 选卡' : '清场奖励 · 选卡';
-    this.addLabelAt(layer, title, 21, '#f7efe0', 200, 684, 350, 28);
-    this.addLabelAt(layer, '选卡期间战斗暂停 · 保障卡刷新后保留', 10.5, '#d9cbb4', 200, 662, 340, 14);
+
+    // 深墨金边弹窗，与大厅纸本风格形成层次对比
+    const frame = this.makeOrnatePanelAt(layer, 200, 362, 384, 676, '#1d1611', COL.goldDark, 24, 244);
+    this.addLabel(frame, '◆  符 箓 遴 选  ◆', 10, '#d8b46a', 0, 314, 280, 16);
+    this.addLabel(frame, title, 22, '#f8e8c8', 0, 286, 336, 30);
+    this.addLabel(frame, '选卡期间战斗暂停 · 保障卡刷新后保留', 10.2, '#bda986', 0, 260, 336, 15);
+    const deco = new Node('PickDeco');
+    deco.layer = frame.layer;
+    frame.addChild(deco);
+    deco.setPosition(0, 0, 0);
+    const dg = deco.addComponent(Graphics);
+    dg.strokeColor = hex(COL.gold, 135);
+    dg.lineWidth = 1;
+    dg.moveTo(-152, 238);
+    dg.lineTo(-12, 238);
+    dg.moveTo(12, 238);
+    dg.lineTo(152, 238);
+    dg.stroke();
+    dg.fillColor = hex('#d8b46a', 235);
+    dg.moveTo(0, 244);
+    dg.lineTo(7, 238);
+    dg.lineTo(0, 232);
+    dg.lineTo(-7, 238);
+    dg.close();
+    dg.fill();
+    dg.strokeColor = hex(COL.gold, 105);
+    dg.moveTo(-184, -290);
+    dg.lineTo(-184, -302);
+    dg.lineTo(-172, -302);
+    dg.moveTo(184, -290);
+    dg.lineTo(184, -302);
+    dg.lineTo(172, -302);
+    dg.stroke();
+
     const views = b.offerViews();
     const four = views.length >= 4;
-    const cardH = four ? 104 : 132;
-    const step = four ? 112 : 146;
-    const startY = four ? 592 : 570;
+    const cardW = 350;
+    const cardH = four ? 96 : 126;
+    const gap = four ? 8 : 12;
+    const topY = 592;
+    const step = cardH + gap;
     views.forEach((v: OfferCardView, i: number) => {
-      const cy = startY - i * step;
-      const card = this.makePanelAt(layer, 200, cy, 360, cardH, COL.paperLight, KIND_COLOR[v.kind] || COL.goldDark, 13, 252);
-      const stripeNode = new Node('Stripe');
-      stripeNode.layer = card.layer;
-      card.addChild(stripeNode);
-      stripeNode.addComponent(UITransform).setContentSize(6, cardH - 22);
-      stripeNode.setPosition(-171, 0, 0);
-      const bar = stripeNode.addComponent(Graphics);
-      bar.fillColor = hex(KIND_COLOR[v.kind] || COL.goldDark, 255);
-      bar.roundRect(-3, -(cardH - 22) / 2, 6, cardH - 22, 3);
-      bar.fill();
-      const top = cardH / 2;
-      this.addLabel(card, v.title, four ? 14.5 : 16.5, COL.ink, -166, top - 24, 236, 20, { align: 'left' });
-      this.addLabel(card, v.subtitle, four ? 9.5 : 10.5, COL.muted, -166, top - 43, 250, 14, { align: 'left' });
-      this.addLabel(card, v.desc, four ? 10 : 11.5, COL.inkSoft, -166, -12, 318, four ? 44 : 58, { align: 'left', wrap: true });
-      if (v.badge) {
-        const badge = this.makePanel(card, 140, top - 22, 44, 18, COL.gold, COL.goldDark, 6, 255);
-        this.addLabel(badge, v.badge, 10, '#2b1a0c', 0, 0, 40, 14);
+      const cy = topY - cardH / 2 - i * step;
+      const kindColor = KIND_COLOR[v.kind] || COL.goldDark;
+      const emblem = this.offerEmblem(v.key);
+      // 卡片投影与纸面
+      this.makePanelAt(layer, 200, cy - 4, cardW, cardH, '#080503', '#080503', 16, 96);
+      const card = this.makePanelAt(layer, 200, cy, cardW, cardH, COL.paperLight, kindColor, 16, 255);
+      this.popIn(card);
+      // 左侧色条
+      const accent = new Node('Accent');
+      accent.layer = card.layer;
+      card.addChild(accent);
+      accent.addComponent(UITransform).setContentSize(6, cardH - 30);
+      accent.setPosition(-cardW / 2 + 9, 0, 0);
+      const ag = accent.addComponent(Graphics);
+      ag.fillColor = hex(kindColor, 255);
+      ag.roundRect(-3, -(cardH - 30) / 2, 6, cardH - 30, 3);
+      ag.fill();
+      // 品阶徽章
+      const medSize = four ? 36 : 46;
+      const medX = four ? -138 : -136;
+      const medY = four ? 20 : 28;
+      const med = new Node('Medallion');
+      med.layer = card.layer;
+      card.addChild(med);
+      med.addComponent(UITransform).setContentSize(medSize, medSize);
+      med.setPosition(medX, medY, 0);
+      const mg = med.addComponent(Graphics);
+      mg.fillColor = hex(emblem ? '#fbf2e1' : kindColor, 255);
+      mg.circle(0, 0, medSize / 2 - 1.5);
+      mg.fill();
+      mg.strokeColor = hex(emblem ? kindColor : '#f2cf8d', 235);
+      mg.lineWidth = 1.8;
+      mg.circle(0, 0, medSize / 2 - 1.5);
+      mg.stroke();
+      if (emblem) {
+        this.addIcon(med, emblem, 0, 0, medSize - 3);
+      } else {
+        this.addLabel(med, KIND_GLYPH[v.kind] || '符', medSize * 0.42, '#fff6e6', 0, 0, medSize - 6, medSize - 6);
       }
-      this.makeTouchArea(card, () => this.onPickCard(i));
+      // 标题 / 副标题
+      const titleX = four ? -108 : -102;
+      this.addLabel(card, v.title, four ? 14.4 : 16.2, COL.ink, titleX, four ? 28 : 38, 190, four ? 18 : 22, { align: 'left' });
+      this.addLabel(card, v.subtitle, four ? 8.8 : 9.8, COL.muted, titleX, four ? 10 : 17, 190, four ? 12 : 14, { align: 'left' });
+      // 类别标签
+      this.makeBadge(card, 140, four ? 28 : 38, four ? 44 : 48, four ? 18 : 20, KIND_LABEL[v.kind] || '符箓', kindColor, '#fff6e6', four ? 9.2 : 10, 8);
+      if (v.badge) {
+        this.makeBadge(card, 140, four ? 4 : 12, 46, 18, v.badge, COL.gold, '#2b1a0c', 9.5, 6);
+      }
+      // 描述内嵌纸槽
+      const box = this.makePanel(card, 4, four ? -24 : -30, 316, four ? 30 : 42, '#f5e8d1', '#e2cfac', 9, 255);
+      this.addLabel(box, v.desc, four ? 9.4 : 10.6, COL.inkSoft, -146, 0, 292, four ? 23 : 34, { align: 'left', wrap: true });
+      const btn = card.addComponent(Button);
+      btn.transition = Button.Transition.SCALE;
+      btn.zoomScale = 0.97;
+      card.on(Button.EventType.CLICK, () => this.onPickCard(i), this);
     });
+
+    // 页脚
+    const fg = deco.getComponent(Graphics) as Graphics;
+    fg.strokeColor = hex(COL.gold, 85);
+    fg.lineWidth = 1;
+    fg.moveTo(-148, -170);
+    fg.lineTo(148, -170);
+    fg.stroke();
     const canRefresh = b.refreshLeft > 0;
-    this.makeButtonAt(layer, 200, four ? 150 : 142, 170, 36, canRefresh ? `刷新候选（剩 ${b.refreshLeft}）` : '刷新已用完', () => {
+    this.makeButtonAt(layer, 200, 138, 198, 40, canRefresh ? `刷新候选 · 剩 ${b.refreshLeft} 次` : '刷新次数已用完', () => {
       const bb = this.battle;
       if (bb && bb.refreshOffer()) this.buildPickOverlay();
-    }, { skin: canRefresh ? 'secondary' : 'ghost', fontSize: 13, disabled: !canRefresh });
-    this.addLabelAt(layer, `已选卡 ${b.picksTaken} 次 · 每局免费刷新 1 次`, 10, '#d9cbb4', 200, four ? 114 : 104, 320, 14);
+    }, { skin: canRefresh ? 'gold' : 'ghost', fontSize: 13.5, disabled: !canRefresh });
+    this.addLabelAt(layer, `已选卡 ${b.picksTaken} 次 · 每局免费刷新 1 次`, 10, '#bda986', 200, 96, 320, 14);
+    this.addLabelAt(layer, '轻点卡牌确认选择', 9, '#8f7d62', 200, 58, 260, 13);
   }
 
   private onPickCard(index: number): void {
     const b = this.battle;
     if (!b || b.state !== 'pick') return;
+    this.playSfx('sfx_pick', 0.68, 80);
+    this.spawnClickFx(200, 420, COL.gold, true);
     b.chooseCard(index);
     if (b.state === 'pick' && b.activePick) {
       this.buildPickOverlay();
@@ -2080,6 +2520,8 @@ export class FufuGame extends Component {
   }
 
   private openToast(title: string, lines: string[], onClose?: () => void): void {
+    if (/未解锁|冷却|无法|失败|用完|不足/.test(title)) this.playSfx('sfx_denied', 0.58, 100);
+    else if (/成功|奖励|结果|免费宝箱|已清空/.test(title)) this.playSfx('sfx_reward', 0.62, 100);
     const layer = this.overlayLayer as Node;
     this.clearOverlay();
     this.overlayKind = 'toast';
@@ -2088,6 +2530,7 @@ export class FufuGame extends Component {
     const panelH = Math.min(470, 130 + lineCount * 22);
     const cy = 360;
     const panel = this.makePanelAt(layer, 200, cy, 336, panelH, COL.paperLight, COL.goldDark, 16, 252);
+    this.popIn(panel);
     this.addLabel(panel, title, 19, COL.ink, 0, panelH / 2 - 34, 300, 26);
     const topY = panelH / 2 - 72;
     lines.slice(0, 12).forEach((line, i) => {
@@ -2107,6 +2550,7 @@ export class FufuGame extends Component {
     const panelH = 150 + lines.length * 24 + buttons.length * 46;
     const cy = 360;
     const panel = this.makePanelAt(layer, 200, cy, 336, panelH, COL.paperLight, COL.goldDark, 16, 252);
+    this.popIn(panel);
     this.addLabel(panel, title, 19, COL.ink, 0, panelH / 2 - 32, 300, 26);
     const topY = panelH / 2 - 66;
     lines.forEach((line, i) => this.addLabel(panel, line, 11.5, COL.inkSoft, 0, topY - i * 24, 296, 22, { wrap: true }));
@@ -2135,6 +2579,8 @@ export class FufuGame extends Component {
     const pos = this.touchToWorld(event);
     if (pos.y >= 185 && pos.y <= 632 && pos.x >= 0 && pos.x <= DESIGN_W) {
       this.battle.tapAt(pos.x, pos.y);
+      this.playSfx('sfx_click', 0.34, 55);
+      this.spawnClickFx(pos.x, pos.y, COL.gold, false);
     }
   }
 
@@ -2180,9 +2626,12 @@ export class FufuGame extends Component {
   // ============================== 每帧更新 ==============================
 
   update(dt: number): void {
+    this.updateUiFx(dt);
+    this.syncBgm();
     const b = this.battle;
     if (this.screen !== 'battle' || !b) return;
     if (!this.paused && this.overlayKind === 'none') b.update(dt);
+    this.drainBattleSfx();
 
     const bs = b.state;
     if (bs === 'pick' && !this.pickShown && this.overlayKind === 'none') {
@@ -2210,19 +2659,19 @@ export class FufuGame extends Component {
     if (this.topLabel) {
       const alive = b.enemies.filter((e) => e.hp > 0).length;
       if (b.mode === 'main') {
-        this.topLabel.string = `第 ${b.level} 关 ${LEVELS[b.level - 1].name} · 第 ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
+        this.topLabel.string = `第 ${b.level} 关 ${LEVELS[b.level - 1].name} · ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
       } else if (b.mode === 'daily') {
-        this.topLabel.string = `每日符潮 · 第 ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
+        this.topLabel.string = `每日符潮 · ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
       } else {
-        this.topLabel.string = `${MODE_LABELS[b.mode]} · 第 ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
+        this.topLabel.string = `${MODE_LABELS[b.mode]} · ${b.wave}/${b.waveCount} 波 · 敌 ${alive}`;
       }
     }
     const boss = b.enemies.find((e) => e.boss && e.hp > 0);
     if (this.bossLabel) this.bossLabel.string = boss ? `${boss.name}${boss.phase2 ? ' · 二阶段' : ''}` : '';
     const hpPct = clamp(b.hp / b.maxHp, 0, 1);
-    if (this.hpLabel) this.hpLabel.string = `符界 ${Math.ceil(b.hp)} / ${b.maxHp}${b.shield > 0 ? ` +盾 ${Math.round(b.shield)}` : ''}`;
+    if (this.hpLabel) this.hpLabel.string = `符界 ${Math.ceil(b.hp)} / ${b.maxHp}${b.shield > 0 ? `  +盾 ${Math.round(b.shield)}` : ''}`;
     const next = b.nextThreshold();
-    if (this.expLabel) this.expLabel.string = next === null ? `符珠 ${b.orbs}（已满）` : `符珠 ${b.orbs} / 下一升级 ${next}`;
+    if (this.expLabel) this.expLabel.string = next === null ? `符珠 ${b.orbs} · 已满` : `符珠 ${b.orbs} / 下一升级 ${next}`;
     if (this.energyLabel) this.energyLabel.string = `契劲 ${Math.floor(b.energy)} / ${ULT_COST}`;
     if (this.buildLabel) {
       if (b.synthId) {
@@ -2234,63 +2683,149 @@ export class FufuGame extends Component {
         this.buildLabel.string = `主修 ${b.mainDisplayName()}`;
       }
     }
-    if (this.autoLabel) this.autoLabel.string = `自动:${b.autoUlt ? '开' : '关'}`;
+    if (this.autoLabel) {
+      this.autoLabel.string = `自动施放 · ${b.autoUlt ? '开' : '关'}`;
+      this.autoLabel.color = hex(b.autoUlt ? '#ffe7b0' : '#bca98f', 255);
+    }
+    const full = b.energy >= ULT_COST;
+    const manual = !b.autoUlt;
+    if (this.ultSubLabel) {
+      this.ultSubLabel.string = full ? (this.ultAiming ? '松手施放' : manual ? '拖拽瞄准' : '自动就绪') : '蓄能中';
+      this.ultSubLabel.color = hex(full ? '#ffe6ac' : '#c8b393', 255);
+    }
 
     const hg = this.hudG;
     if (hg) {
       hg.clear();
       const exW = this.extraW();
       const exH = this.extraH();
-      hg.fillColor = hex(COL.paperLight, 225);
-      hg.rect(-exW, 646, this.coverW, 66 + exH);
+      // 顶部状态面板
+      hg.fillColor = hex('#0b0705', 64);
+      hg.roundRect(14, 622, 376, 84, 18);
       hg.fill();
-      hg.fillColor = hex(COL.paperLight, 200);
-      hg.rect(-exW, -exH, this.coverW, 110 + exH);
+      hg.fillColor = hex(COL.paperLight, 248);
+      hg.roundRect(12, 626, 376, 82, 16);
       hg.fill();
-      hg.fillColor = hex(COL.ink, 210);
-      hg.roundRect(18, 684, 364, 9, 4);
+      hg.strokeColor = hex(COL.gold, 205);
+      hg.lineWidth = 1.4;
+      hg.roundRect(12, 626, 376, 82, 16);
+      hg.stroke();
+      hg.strokeColor = hex(COL.goldDark, 62);
+      hg.lineWidth = 1;
+      hg.roundRect(17, 631, 366, 72, 11);
+      hg.stroke();
+      // 左上朱印
+      hg.fillColor = hex(COL.vermilion, 245);
+      hg.roundRect(24, 685, 20, 20, 5);
       hg.fill();
-      hg.fillColor = hex(COL.vermilion, 235);
-      hg.roundRect(18, 684, Math.max(2, 364 * hpPct), 9, 4);
+      hg.strokeColor = hex('#f1c26b', 210);
+      hg.lineWidth = 1;
+      hg.roundRect(24, 685, 20, 20, 5);
+      hg.stroke();
+      // 符界生命条
+      hg.fillColor = hex('#2b1d15', 238);
+      hg.roundRect(24, 672, 352, 13, 6.5);
       hg.fill();
+      if (hpPct > 0) {
+        hg.fillColor = hex(COL.vermilion, 246);
+        hg.roundRect(24, 672, Math.max(3, 352 * hpPct), 13, 6.5);
+        hg.fill();
+        hg.fillColor = hex('#ffffff', 34);
+        hg.roundRect(27, 678, Math.max(0, 346 * hpPct), 4, 2);
+        hg.fill();
+      }
       if (b.shield > 0) {
-        hg.strokeColor = hex(COL.blue, 220);
-        hg.lineWidth = 1.5;
-        hg.roundRect(18, 684, 364, 9, 4);
+        hg.strokeColor = hex('#7fb2d8', 235);
+        hg.lineWidth = 2;
+        hg.roundRect(24, 672, 352, 13, 6.5);
         hg.stroke();
       }
+      hg.strokeColor = hex('#e7bf7a', 115);
+      hg.lineWidth = 1;
+      hg.roundRect(24, 672, 352, 13, 6.5);
+      hg.stroke();
+      // 符珠 / 契劲双进度
       const prevThreshold = b.thresholds[Math.max(0, b.orbThresholdIdx - 1)] || 0;
       const expRatio = next === null ? 1 : clamp((b.orbs - prevThreshold) / Math.max(1, next - prevThreshold), 0, 1);
-      hg.fillColor = hex(COL.ink, 150);
-      hg.roundRect(18, 668, 180, 6, 3);
+      const energyRatio = clamp(b.energy / ULT_COST, 0, 1);
+      hg.fillColor = hex('#3a2b20', 165);
+      hg.roundRect(24, 646, 168, 6, 3);
       hg.fill();
-      hg.fillColor = hex(COL.gold, 240);
-      hg.roundRect(18, 668, Math.max(2, 180 * expRatio), 6, 3);
+      hg.fillColor = hex(COL.gold, 245);
+      hg.roundRect(24, 646, Math.max(2, 168 * expRatio), 6, 3);
       hg.fill();
-      hg.fillColor = hex(COL.ink, 150);
-      hg.roundRect(202, 668, 180, 6, 3);
+      hg.fillColor = hex('#3a2b20', 165);
+      hg.roundRect(208, 646, 168, 6, 3);
       hg.fill();
-      hg.fillColor = hex(COL.vermilion, 240);
-      hg.roundRect(202, 668, Math.max(2, 180 * clamp(b.energy / ULT_COST, 0, 1)), 6, 3);
+      hg.fillColor = hex(full ? '#e2a53a' : COL.vermilion, 245);
+      hg.roundRect(208, 646, Math.max(2, 168 * energyRatio), 6, 3);
       hg.fill();
+      // Boss 血条
+      if (boss) {
+        const bw = clamp(boss.hp / boss.maxHp, 0, 1);
+        hg.fillColor = hex('#1f1712', 210);
+        hg.roundRect(64, 594, 272, 9, 4.5);
+        hg.fill();
+        hg.fillColor = hex(boss.phase2 ? '#6b3f6e' : COL.vermilionDark, 246);
+        hg.roundRect(64, 594, Math.max(2, 272 * bw), 9, 4.5);
+        hg.fill();
+        hg.strokeColor = hex(COL.gold, 210);
+        hg.lineWidth = 1.2;
+        hg.moveTo(200, 593);
+        hg.lineTo(200, 604);
+        hg.stroke();
+        hg.strokeColor = hex(COL.gold, 150);
+        hg.lineWidth = 1;
+        hg.roundRect(64, 594, 272, 9, 4.5);
+        hg.stroke();
+      }
+      // 底部提示药丸
+      const fy = -exH + 9;
+      hg.fillColor = hex(COL.paperLight, 208);
+      hg.roundRect(30, fy, 340, 24, 12);
+      hg.fill();
+      hg.strokeColor = hex(COL.goldDark, 92);
+      hg.lineWidth = 1;
+      hg.roundRect(30, fy, 340, 24, 12);
+      hg.stroke();
     }
     const ug = this.ultG;
     if (ug) {
       ug.clear();
-      const full = b.energy >= ULT_COST;
-      const manual = !b.autoUlt;
-      ug.fillColor = hex(full && manual ? COL.vermilion : full ? COL.goldDark : '#d9ccb6', 245);
+      const ratio = clamp(b.energy / ULT_COST, 0, 1);
+      if (full) {
+        ug.fillColor = hex(manual ? COL.gold : COL.vermilion, 30);
+        ug.circle(0, 0, 50);
+        ug.fill();
+      }
+      ug.fillColor = hex('#0e0906', 120);
+      ug.circle(2, -2, 42);
+      ug.fill();
+      ug.fillColor = hex(full ? (manual ? '#7c2a1b' : '#4a3320') : '#37291f', 248);
       ug.circle(0, 0, 40);
       ug.fill();
-      ug.strokeColor = hex(full ? COL.gold : COL.muted, 240);
-      ug.lineWidth = 3;
+      ug.strokeColor = hex('#e7bf7a', full ? 150 : 72);
+      ug.lineWidth = 1.4;
+      ug.circle(0, 0, 33.5);
+      ug.stroke();
+      ug.strokeColor = hex('#1a120d', 190);
+      ug.lineWidth = 5;
+      ug.circle(0, 0, 44);
+      ug.stroke();
+      ug.strokeColor = hex(full ? '#f3c267' : COL.vermilion, 246);
+      ug.lineWidth = 5;
+      ug.arc(0, 0, 44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false);
+      ug.stroke();
+      ug.strokeColor = hex(full ? '#f1c26b' : '#c99645', full ? 255 : 190);
+      ug.lineWidth = 2;
       ug.circle(0, 0, 40);
       ug.stroke();
-      ug.strokeColor = hex(COL.vermilion, 255);
-      ug.lineWidth = 4;
-      ug.arc(0, 0, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(b.energy / ULT_COST, 0, 1), false);
-      ug.stroke();
-      if (this.ultLabel) this.ultLabel.color = hex(full && manual ? '#fff6e6' : '#fffaf0', 255);
+      if (full) {
+        ug.fillColor = hex('#fff3d4', 235);
+        ug.circle(0, 44, 2.4);
+        ug.fill();
+      }
+      if (this.ultLabel) this.ultLabel.color = hex(full ? '#fff4dc' : '#e9d9bc', 255);
     }
   }
 
@@ -2321,19 +2856,41 @@ export class FufuGame extends Component {
       g.rect(0, 0, DESIGN_W, DESIGN_H);
       g.fill();
     }
-    // 封界线
-    g.strokeColor = hex(COL.vermilion, 210);
-    g.lineWidth = 3;
+    // 封界线：双层符阵金线 + 刻度 + 中央印
+    g.fillColor = hex(COL.vermilion, 18);
+    g.rect(FIELD.left, FIELD.boundaryY - 5, FIELD.right - FIELD.left, 10);
+    g.fill();
+    g.strokeColor = hex(COL.vermilion, 220);
+    g.lineWidth = 2.4;
     g.moveTo(FIELD.left, FIELD.boundaryY);
     g.lineTo(FIELD.right, FIELD.boundaryY);
     g.stroke();
-    g.strokeColor = hex(COL.vermilion, 90);
+    g.strokeColor = hex(COL.gold, 150);
     g.lineWidth = 1;
-    for (let x = 30; x <= 370; x += 34) {
+    g.moveTo(FIELD.left, FIELD.boundaryY - 4);
+    g.lineTo(FIELD.right, FIELD.boundaryY - 4);
+    g.stroke();
+    g.strokeColor = hex(COL.vermilion, 95);
+    g.lineWidth = 1;
+    for (let x = 34; x <= 366; x += 26) {
+      const tall = (x - 34) % 104 === 0;
       g.moveTo(x, FIELD.boundaryY);
-      g.lineTo(x, FIELD.boundaryY - 10);
+      g.lineTo(x, FIELD.boundaryY - (tall ? 12 : 7));
     }
     g.stroke();
+    g.fillColor = hex(COL.paperLight, 255);
+    g.strokeColor = hex(COL.vermilion, 220);
+    g.lineWidth = 1.6;
+    g.circle(DESIGN_W / 2, FIELD.boundaryY - 2, 9);
+    g.fill();
+    g.stroke();
+    g.fillColor = hex(COL.vermilion, 235);
+    g.moveTo(DESIGN_W / 2, FIELD.boundaryY + 4);
+    g.lineTo(DESIGN_W / 2 + 5, FIELD.boundaryY - 2);
+    g.lineTo(DESIGN_W / 2, FIELD.boundaryY - 8);
+    g.lineTo(DESIGN_W / 2 - 5, FIELD.boundaryY - 2);
+    g.close();
+    g.fill();
     // 法阵范围
     if (b.auraActive()) {
       const radius = b.auraRadius();
@@ -2381,114 +2938,49 @@ export class FufuGame extends Component {
       g.fill();
     }
 
-    // 敌人
-    for (const e of b.enemies) {
-      if (e.hp <= 0) continue;
-      const col = this.enemyColor(e);
-      g.fillColor = hex(e.frozenTimer > 0 ? '#9cc3dc' : e.hitFlash > 0 ? '#ffffff' : col, e.frozenTimer > 0 ? 205 : 236);
-      if (e.boss) {
-        if (e.kind === 'boss_mujie') this.drawPolygon(g, e.x, e.y, e.r, 8, Math.PI / 8);
-        else g.circle(e.x, e.y, e.r);
-        g.fill();
-        g.strokeColor = hex(COL.gold, 230);
-        g.lineWidth = 3;
-        if (e.kind === 'boss_mujie') {
-          this.drawPolygon(g, e.x, e.y, e.r + 6, 8, Math.PI / 8);
-          g.stroke();
-        } else {
-          g.circle(e.x, e.y, e.r + 6);
-          g.stroke();
-        }
-        g.strokeColor = hex(e.kind === 'boss_yuanshi' ? '#7a4a7a' : COL.vermilion, 120);
-        g.lineWidth = 1.5;
-        g.circle(e.x, e.y, e.r + 14);
-        g.stroke();
-      } else if (e.elite) {
-        const sides = e.kind === 'elite_buffer' ? 4 : e.kind === 'elite_corrupt' ? 5 : e.kind === 'elite_dasher' ? 3 : 6;
-        this.drawPolygon(g, e.x, e.y, e.r, sides, Math.PI / sides);
-        g.fill();
-        g.strokeColor = e.kind === 'elite_shield' && !e.exposed ? hex(COL.muted, 230) : hex(COL.gold, 240);
-        g.lineWidth = e.kind === 'elite_shield' && !e.exposed ? 2 : 3;
-        g.circle(e.x, e.y, e.r + 6);
-        g.stroke();
-      } else if (e.kind === 'ranged') {
-        g.moveTo(e.x, e.y + e.r + 3);
-        g.lineTo(e.x - e.r, e.y - e.r);
-        g.lineTo(e.x + e.r, e.y - e.r);
-        g.close();
-        g.fill();
-      } else if (e.kind === 'buffer') {
-        g.roundRect(e.x - e.r, e.y - e.r, e.r * 2, e.r * 2, 3);
-        g.fill();
-      } else if (e.isCore) {
-        g.fillColor = hex(e.hitFlash > 0 ? '#fff2cf' : COL.gold, 245);
-        this.drawPolygon(g, e.x, e.y, e.r, 4, Math.PI / 4);
-        g.fill();
-        g.strokeColor = hex(COL.goldDark, 245);
-        g.lineWidth = 2.5;
-        this.drawPolygon(g, e.x, e.y, e.r + 5, 4, Math.PI / 4);
-        g.stroke();
-      } else if (e.kind === 'boss_root') {
-        g.fillColor = hex('#5a8f5f', 240);
-        g.circle(e.x, e.y, e.r);
-        g.fill();
-        g.strokeColor = hex(COL.ink, 160);
-        g.lineWidth = 2;
-        g.moveTo(e.x, e.y - e.r);
-        g.lineTo(e.x - 6, e.y - e.r - 8);
-        g.moveTo(e.x + 4, e.y - e.r);
-        g.lineTo(e.x + 10, e.y - e.r - 7);
-        g.stroke();
-      } else if (e.kind === 'corrupt_seed') {
-        g.fillColor = hex('#7a4a7a', 240);
-        this.drawPolygon(g, e.x, e.y, e.r + 2, 4, Math.PI / 4);
-        g.fill();
-        g.strokeColor = hex('#c991d0', 200);
-        g.lineWidth = 1.6;
-        g.circle(e.x, e.y, e.r + 6);
-        g.stroke();
-      } else {
-        g.circle(e.x, e.y, e.r);
-        g.fill();
-      }
+    // 敌人（由远及近绘制）
+    const living = b.enemies.filter((e) => e.hp > 0).sort((a, c) => c.y - a.y);
+    for (const e of living) {
+      const vr = e.boss ? e.r * 1.12 : e.elite ? e.r * 1.16 : e.r * 1.28;
+      this.drawEnemyFigure(g, e, vr);
       // 血条
       if (e.hp < e.maxHp || e.boss || e.elite || e.isCore || e.kind === 'boss_root') {
-        const w = Math.max(22, e.r * 2);
+        const w = Math.max(24, vr * 2.1);
         const bx = e.x - w / 2;
-        const by = e.y + e.r + (e.elite || e.boss ? 12 : 8);
-        g.fillColor = hex(COL.ink, 150);
-        g.rect(bx, by, w, 3.5);
+        const by = e.y + vr + (e.elite || e.boss ? 11 : 7);
+        g.fillColor = hex('#1a110c', 155);
+        g.roundRect(bx - 1, by - 1, w + 2, 5.5, 2.5);
         g.fill();
-        g.fillColor = hex(e.boss ? COL.vermilionDark : COL.vermilion, 235);
-        g.rect(bx, by, w * clamp(e.hp / e.maxHp, 0, 1), 3.5);
+        g.fillColor = hex(e.boss ? '#8f2a1c' : e.elite ? '#b06a26' : COL.vermilion, 242);
+        g.roundRect(bx, by, Math.max(2, w * clamp(e.hp / e.maxHp, 0, 1)), 3.5, 1.8);
         g.fill();
       }
       // 状态标记：寒息/冻结/燃烧/易伤/星标
       if (e.chill > 0 && e.frozenTimer <= 0) {
         g.fillColor = hex('#6fa3c7', 240);
         for (let i = 0; i < e.chill; i++) {
-          g.circle(e.x - 5 + i * 6, e.y + e.r + 20, 2.2);
+          g.circle(e.x - (e.chill - 1) * 3 + i * 6, e.y + vr + 17, 2.2);
           g.fill();
         }
       }
       if (e.burnTimer > 0) {
         g.fillColor = hex('#d9742a', 230);
-        g.circle(e.x + e.r + 5, e.y + e.r + 4, 3);
+        g.circle(e.x + vr + 5, e.y + vr * 0.75, 3);
         g.fill();
       }
       if (e.starMark > 0) {
         g.strokeColor = hex(COL.gold, 255);
         g.lineWidth = 2;
-        g.moveTo(e.x - 6, e.y - e.r - 12);
-        g.lineTo(e.x + 6, e.y - e.r - 12);
-        g.moveTo(e.x, e.y - e.r - 18);
-        g.lineTo(e.x, e.y - e.r - 6);
+        g.moveTo(e.x - 6, e.y - vr - 12);
+        g.lineTo(e.x + 6, e.y - vr - 12);
+        g.moveTo(e.x, e.y - vr - 18);
+        g.lineTo(e.x, e.y - vr - 6);
         g.stroke();
       }
       if (e.empowerTimer > 0) {
-        g.strokeColor = hex('#d9742a', 170);
-        g.lineWidth = 1.5;
-        g.circle(e.x, e.y, e.r + 3);
+        g.strokeColor = hex('#d9742a', 190);
+        g.lineWidth = 1.6;
+        g.circle(e.x, e.y, vr + 4);
         g.stroke();
       }
       // 蓄力预警
@@ -2497,40 +2989,38 @@ export class FufuGame extends Component {
         const progress = clamp(1 - e.windupTimer / total, 0, 1);
         g.strokeColor = hex(COL.vermilion, 240);
         g.lineWidth = 2.5;
-        g.circle(e.x, e.y, e.r + 9);
+        g.circle(e.x, e.y, vr + 9);
         g.stroke();
         g.strokeColor = hex(COL.vermilion, 150);
         g.lineWidth = 1.5;
-        g.circle(e.x, e.y, e.r + 9 + (1 - progress) * 10);
+        g.circle(e.x, e.y, vr + 9 + (1 - progress) * 10);
         g.stroke();
-        g.strokeColor = hex(COL.vermilion, 250);
-        g.lineWidth = 3;
-        g.moveTo(e.x, e.y + e.r + 30);
-        g.lineTo(e.x, e.y + e.r + 20);
-        g.stroke();
-        g.fillColor = hex(COL.vermilion, 250);
-        g.circle(e.x, e.y + e.r + 15, 1.8);
+        g.fillColor = hex(COL.vermilion, 245);
+        g.moveTo(e.x, e.y + vr + 18);
+        g.lineTo(e.x + 5, e.y + vr + 27);
+        g.lineTo(e.x - 5, e.y + vr + 27);
+        g.close();
         g.fill();
       }
       if (e.vulnTimer > 0 || b.focusId === e.id) {
-        g.strokeColor = hex(COL.gold, 230);
+        g.strokeColor = hex(COL.gold, 225);
         g.lineWidth = 1.6;
-        g.circle(e.x, e.y, e.r + 4);
+        g.circle(e.x, e.y, vr + 4);
         g.stroke();
       }
       if (e.stunTimer > 0) {
         g.strokeColor = hex(COL.gold, 255);
         g.lineWidth = 2;
-        g.moveTo(e.x - 5, e.y + e.r + 16);
-        g.lineTo(e.x + 5, e.y + e.r + 16);
-        g.moveTo(e.x, e.y + e.r + 11);
-        g.lineTo(e.x, e.y + e.r + 21);
+        g.moveTo(e.x - 5, e.y + vr + 15);
+        g.lineTo(e.x + 5, e.y + vr + 15);
+        g.moveTo(e.x, e.y + vr + 10);
+        g.lineTo(e.x, e.y + vr + 20);
         g.stroke();
       }
       if (b.focusId === e.id) {
-        const rr = e.r + 13;
+        const rr = vr + 13;
         g.strokeColor = hex(COL.goldDark, 255);
-        g.lineWidth = 2;
+        g.lineWidth = 2.4;
         for (const [sx, sy] of [
           [-1, 1],
           [1, 1],
@@ -2546,47 +3036,508 @@ export class FufuGame extends Component {
     }
 
     // 小符师
-    const px = FIELD.playerX;
-    const py = FIELD.playerY;
-    g.strokeColor = hex(COL.gold, 170);
-    g.lineWidth = 2;
-    g.circle(px, py - 20, 36);
-    g.stroke();
-    g.strokeColor = hex(COL.vermilion, 110);
-    g.lineWidth = 1;
-    g.circle(px, py - 20, 26);
-    g.stroke();
-    g.fillColor = hex(COL.vermilion, 240);
-    g.moveTo(px, py + 30);
-    g.lineTo(px - 24, py - 22);
-    g.lineTo(px + 24, py - 22);
+    this.drawPlayerFigure(g, FIELD.playerX, FIELD.playerY);
+  }
+
+  private drawTalismanSlip(g: Graphics, cx: number, cy: number, w: number, h: number, angle: number, fill: string, border: string, seal: string): void {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const pt = (lx: number, ly: number): [number, number] => [cx + lx * cos - ly * sin, cy + lx * sin + ly * cos];
+    const hw = w / 2;
+    const hh = h / 2;
+    const corners = [pt(-hw, -hh), pt(hw, -hh), pt(hw, hh), pt(-hw, hh)];
+    g.fillColor = hex(fill, 246);
+    g.moveTo(corners[0][0], corners[0][1]);
+    for (let i = 1; i < corners.length; i++) g.lineTo(corners[i][0], corners[i][1]);
     g.close();
     g.fill();
-    g.fillColor = hex('#f6e3c8', 255);
-    g.circle(px, py + 38, 15);
-    g.fill();
-    g.fillColor = hex(COL.ink, 245);
-    g.circle(px, py + 51, 7);
-    g.fill();
-    g.fillColor = hex(COL.gold, 240);
-    g.roundRect(px + 20, py + 6, 10, 18, 2);
-    g.fill();
+    g.strokeColor = hex(border, 230);
+    g.lineWidth = 1.2;
+    g.moveTo(corners[0][0], corners[0][1]);
+    for (let i = 1; i < corners.length; i++) g.lineTo(corners[i][0], corners[i][1]);
+    g.close();
+    g.stroke();
+    const a = pt(0, -hh * 0.48);
+    const b = pt(0, hh * 0.48);
+    const c = pt(-hw * 0.42, 0);
+    const d = pt(hw * 0.42, 0);
+    g.strokeColor = hex(seal, 225);
+    g.lineWidth = 1.2;
+    g.moveTo(a[0], a[1]);
+    g.lineTo(b[0], b[1]);
+    g.moveTo(c[0], c[1]);
+    g.lineTo(d[0], d[1]);
+    g.stroke();
+  }
 
-    // Boss 血条
-    const boss = b.enemies.find((e) => e.boss && e.hp > 0);
-    if (boss) {
-      g.fillColor = hex(COL.ink, 170);
-      g.roundRect(60, 606, 280, 8, 4);
-      g.fill();
-      g.fillColor = hex(COL.vermilionDark, 240);
-      g.roundRect(60, 606, Math.max(2, 280 * clamp(boss.hp / boss.maxHp, 0, 1)), 8, 4);
-      g.fill();
-      g.strokeColor = hex(COL.gold, 255);
-      g.lineWidth = 1.5;
-      g.moveTo(200, 606);
-      g.lineTo(200, 614);
+  private drawPlayerFigure(g: Graphics, x: number, y: number): void {
+    const b = this.battle;
+    const t = Date.now() / 1000;
+    const synth = !!b?.synthId;
+    const evolved = !!b?.mainEvolved?.();
+    const auraCol = synth ? COL.gold : evolved ? COL.vermilion : COL.goldDark;
+    const auraAlpha = synth ? 34 : 22;
+
+    // 脚下法阵与落影
+    g.fillColor = hex(COL.gold, auraAlpha);
+    g.ellipse(x, y - 24, 44, 16);
+    g.fill();
+    g.strokeColor = hex(COL.gold, 180);
+    g.lineWidth = 1.6;
+    g.ellipse(x, y - 24, 42, 15);
+    g.stroke();
+    g.strokeColor = hex(COL.vermilion, 95);
+    g.lineWidth = 1;
+    g.ellipse(x, y - 24, 31, 11);
+    g.stroke();
+    if (synth) {
+      g.strokeColor = hex(COL.gold, 150);
+      g.lineWidth = 1.2;
+      g.ellipse(x, y - 24, 51, 19);
       g.stroke();
     }
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4 + Math.PI / 8;
+      g.fillColor = hex(COL.gold, 170);
+      g.circle(x + Math.cos(ang) * 42, y - 24 + Math.sin(ang) * 15, 1.3);
+      g.fill();
+    }
+    g.fillColor = hex(COL.ink, 55);
+    g.ellipse(x, y - 25, 19, 6);
+    g.fill();
+
+    // 身后灵光
+    g.fillColor = hex(auraCol, synth ? 38 : 22);
+    g.circle(x, y + 22, 36);
+    g.fill();
+    g.strokeColor = hex(auraCol, 105);
+    g.lineWidth = 1.4;
+    g.circle(x, y + 22, 31);
+    g.stroke();
+
+    // 环绕符纸
+    const orbitR = synth ? 41 : 36;
+    for (let i = 0; i < 3; i++) {
+      const ang = t * (synth ? 0.95 : 0.7) + (i * Math.PI * 2) / 3;
+      const tx = x + Math.cos(ang) * orbitR;
+      const ty = y + 7 + Math.sin(ang) * 11;
+      const tilt = Math.sin(ang) * 0.4 + 0.16 * (i - 1);
+      this.drawTalismanSlip(g, tx, ty, synth ? 7 : 6, synth ? 15 : 13, tilt, '#f9e9c6', COL.goldDark, COL.vermilion);
+    }
+
+    // 小鞋
+    g.fillColor = hex('#3a2418', 255);
+    g.roundRect(x - 11, y - 29, 9, 5, 2);
+    g.roundRect(x + 2, y - 29, 9, 5, 2);
+    g.fill();
+
+    // 朱红道袍
+    g.fillColor = hex('#8e2b1d', 252);
+    g.moveTo(x, y + 30);
+    g.quadraticCurveTo(x - 21, y + 22, x - 17, y - 2);
+    g.lineTo(x - 22, y - 20);
+    g.quadraticCurveTo(x, y - 27, x + 22, y - 20);
+    g.lineTo(x + 17, y - 2);
+    g.quadraticCurveTo(x + 21, y + 22, x, y + 30);
+    g.close();
+    g.fill();
+    // 衣襟亮面
+    g.fillColor = hex('#bb4a30', 248);
+    g.moveTo(x, y + 27);
+    g.lineTo(x - 10, y + 1);
+    g.lineTo(x - 13, y - 17);
+    g.quadraticCurveTo(x, y - 21, x + 13, y - 17);
+    g.lineTo(x + 10, y + 1);
+    g.close();
+    g.fill();
+    // 金色衣缘与腰带
+    g.strokeColor = hex('#f0c26c', 235);
+    g.lineWidth = 1.8;
+    g.moveTo(x - 18, y - 18);
+    g.quadraticCurveTo(x, y - 25, x + 18, y - 18);
+    g.stroke();
+    g.fillColor = hex('#e2ad52', 245);
+    g.roundRect(x - 13, y - 5, 26, 4.5, 2);
+    g.fill();
+    g.fillColor = hex('#f7d68d', 240);
+    g.circle(x, y - 3, 2.4);
+    g.fill();
+    // 双袖
+    g.fillColor = hex('#8e2b1d', 252);
+    g.ellipse(x - 18, y + 12, 7, 10);
+    g.fill();
+    g.ellipse(x + 18, y + 12, 7, 10);
+    g.fill();
+    // 手持符箓
+    this.drawTalismanSlip(g, x - 25, y + 23, 6, 12, -0.38, '#fff0c8', COL.vermilion, COL.vermilion);
+    g.fillColor = hex('#f7dfc2', 255);
+    g.circle(x - 21, y + 15, 3.2);
+    g.fill();
+    g.circle(x + 21, y + 15, 3.2);
+    g.fill();
+    // 头顶金环
+    g.strokeColor = hex('#f0c26c', 190);
+    g.lineWidth = 1.4;
+    g.arc(x, y + 54, 8.5, Math.PI * 1.12, Math.PI * 1.88, false);
+    g.stroke();
+
+    // 头部
+    g.fillColor = hex('#f9e2c4', 255);
+    g.circle(x, y + 40, 10);
+    g.fill();
+    // 墨发（上半个发盖 + 鬓发 + 发髻）
+    g.fillColor = hex('#2a1b15', 255);
+    g.moveTo(x - 10.8, y + 42);
+    g.arc(x, y + 42, 10.8, Math.PI, 0, true);
+    g.close();
+    g.fill();
+    g.circle(x - 8.6, y + 38.5, 3.2);
+    g.circle(x + 8.6, y + 38.5, 3.2);
+    g.fill();
+    g.circle(x, y + 53.5, 5.2);
+    g.fill();
+    // 发簪与发带
+    g.strokeColor = hex('#f0c26c', 240);
+    g.lineWidth = 1.6;
+    g.moveTo(x - 8, y + 54.5);
+    g.lineTo(x + 8, y + 52.5);
+    g.stroke();
+    g.fillColor = hex(COL.vermilion, 235);
+    g.circle(x + 8.5, y + 52.6, 1.7);
+    g.fill();
+    // 五官
+    g.fillColor = hex('#2a1b15', 255);
+    g.circle(x - 3.6, y + 39, 1.5);
+    g.fill();
+    g.circle(x + 3.6, y + 39, 1.5);
+    g.fill();
+    g.fillColor = hex('#e07a5f', 72);
+    g.circle(x - 6.6, y + 36, 1.6);
+    g.circle(x + 6.6, y + 36, 1.6);
+    g.fill();
+    // 蜕变异色印记
+    if (evolved) {
+      g.fillColor = hex(COL.gold, 220);
+      g.circle(x, y + 46, 1.8);
+      g.fill();
+    }
+    if (synth) {
+      g.strokeColor = hex(COL.gold, 220);
+      g.lineWidth = 1.4;
+      g.circle(x, y + 20, 48);
+      g.stroke();
+    }
+  }
+
+  private drawEnemyFigure(
+    g: Graphics,
+    e: Battle['enemies'][number],
+    vr: number,
+  ): void {
+    const frozen = e.frozenTimer > 0;
+    const flash = e.hitFlash > 0;
+    const base = frozen ? '#9cc3dc' : flash ? '#ffffff' : this.enemyColor(e);
+    const x = e.x;
+    const y = e.y;
+    // 落地阴影
+    g.fillColor = hex('#1c120c', e.boss ? 52 : 34);
+    g.ellipse(x, y - vr - 5, vr * 0.88, Math.max(3, vr * 0.26));
+    g.fill();
+
+    if (e.boss) {
+      const glow = e.kind === 'boss_yuanshi' ? '#7a4a7a' : e.kind === 'boss_mujie' ? '#b4853f' : '#c3452f';
+      g.fillColor = hex(glow, 30);
+      g.circle(x, y, vr + 13);
+      g.fill();
+      g.strokeColor = hex(e.kind === 'boss_yuanshi' ? '#8e5c95' : COL.gold, 120);
+      g.lineWidth = 1.4;
+      g.circle(x, y, vr + 14);
+      g.stroke();
+      if (e.kind === 'boss_mujie') {
+        this.drawPolygon(g, x, y, vr, 8, Math.PI / 8);
+      } else {
+        g.circle(x, y, vr);
+      }
+      g.fillColor = hex(base, 248);
+      g.fill();
+      // 内层灵核
+      g.fillColor = hex(e.kind === 'boss_yuanshi' ? '#4b2a50' : e.kind === 'boss_mujie' ? '#4f381a' : '#5e1d14', 235);
+      g.circle(x, y, vr * 0.62);
+      g.fill();
+      g.strokeColor = hex(COL.gold, 235);
+      g.lineWidth = 2.4;
+      if (e.kind === 'boss_mujie') {
+        this.drawPolygon(g, x, y, vr + 4, 8, Math.PI / 8);
+      } else {
+        g.circle(x, y, vr + 4);
+      }
+      g.stroke();
+      // 头冠尖角
+      g.fillColor = hex(COL.gold, 235);
+      for (const s of [-1, 1]) {
+        g.moveTo(x + s * vr * 0.52, y + vr * 0.62);
+        g.lineTo(x + s * vr * 0.72, y + vr * 1.02);
+        g.lineTo(x + s * vr * 0.24, y + vr * 0.76);
+        g.close();
+        g.fill();
+      }
+      // 凶目
+      g.fillColor = hex(flash ? '#2a1b15' : '#fff0c8', 245);
+      for (const s of [-1, 1]) {
+        g.moveTo(x + s * vr * 0.14, y + vr * 0.1);
+        g.lineTo(x + s * vr * 0.46, y + vr * 0.22);
+        g.lineTo(x + s * vr * 0.42, y - vr * 0.04);
+        g.lineTo(x + s * vr * 0.14, y - vr * 0.02);
+        g.close();
+        g.fill();
+      }
+      return;
+    }
+
+    if (e.elite) {
+      const sides = e.kind === 'elite_buffer' ? 4 : e.kind === 'elite_corrupt' ? 5 : e.kind === 'elite_dasher' ? 3 : 6;
+      g.fillColor = hex(base, 38);
+      g.circle(x, y, vr + 8);
+      g.fill();
+      g.fillColor = hex(base, 248);
+      this.drawPolygon(g, x, y, vr, sides, Math.PI / sides);
+      g.fill();
+      g.fillColor = hex('#fff2d2', 36);
+      this.drawPolygon(g, x, y, vr * 0.68, sides, Math.PI / sides);
+      g.fill();
+      g.strokeColor = e.kind === 'elite_shield' && !e.exposed ? hex(COL.muted, 240) : hex(COL.gold, 245);
+      g.lineWidth = 2.6;
+      g.circle(x, y, vr + 4);
+      g.stroke();
+      g.strokeColor = hex(COL.ink, 120);
+      g.lineWidth = 1.2;
+      g.circle(x, y, vr + 10);
+      g.stroke();
+      if (e.kind === 'elite_shield') {
+        g.fillColor = hex(COL.gold, 230);
+        g.moveTo(x, y + vr * 0.42);
+        g.lineTo(x - vr * 0.32, y + vr * 0.18);
+        g.lineTo(x - vr * 0.24, y - vr * 0.22);
+        g.lineTo(x, y - vr * 0.4);
+        g.lineTo(x + vr * 0.24, y - vr * 0.22);
+        g.lineTo(x + vr * 0.32, y + vr * 0.18);
+        g.close();
+        g.fill();
+      } else if (e.kind === 'elite_buffer') {
+        g.strokeColor = hex(COL.gold, 230);
+        g.lineWidth = 2;
+        g.circle(x, y, vr * 0.46);
+        g.stroke();
+      } else if (e.kind === 'elite_corrupt') {
+        g.fillColor = hex('#c991d0', 220);
+        g.circle(x, y, vr * 0.3);
+        g.fill();
+      } else {
+        g.strokeColor = hex('#cfe1f4', 220);
+        g.lineWidth = 1.6;
+        g.moveTo(x - vr * 0.5, y - vr * 0.28);
+        g.lineTo(x + vr * 0.5, y - vr * 0.28);
+        g.stroke();
+      }
+      // 精英凶目
+      g.fillColor = hex(flash ? '#2a1b15' : '#fff3d6', 245);
+      g.circle(x - vr * 0.25, y + vr * 0.08, Math.max(2, vr * 0.12));
+      g.circle(x + vr * 0.25, y + vr * 0.08, Math.max(2, vr * 0.12));
+      g.fill();
+      return;
+    }
+
+    if (e.isCore) {
+      g.fillColor = hex(COL.gold, 45);
+      g.circle(x, y, vr + 8);
+      g.fill();
+      g.fillColor = hex(flash ? '#fff6de' : '#e9a63a', 248);
+      this.drawPolygon(g, x, y, vr, 4, Math.PI / 4);
+      g.fill();
+      g.strokeColor = hex(COL.goldDark, 245);
+      g.lineWidth = 2.4;
+      this.drawPolygon(g, x, y, vr + 5, 4, Math.PI / 4);
+      g.stroke();
+      g.fillColor = hex('#5c2a1a', 235);
+      this.drawPolygon(g, x, y, vr * 0.42, 4, Math.PI / 4);
+      g.fill();
+      g.strokeColor = hex(COL.goldDark, 190);
+      g.lineWidth = 1.4;
+      g.circle(x, y, vr + 10);
+      g.stroke();
+      return;
+    }
+
+    if (e.kind === 'ranged') {
+      // 符刺虫：蓝色符镖
+      g.fillColor = hex(base, 244);
+      g.moveTo(x, y + vr * 1.15);
+      g.lineTo(x - vr * 0.86, y + vr * 0.05);
+      g.lineTo(x, y - vr * 1.22);
+      g.lineTo(x + vr * 0.86, y + vr * 0.05);
+      g.close();
+      g.fill();
+      g.strokeColor = hex(COL.gold, 235);
+      g.lineWidth = 1.8;
+      g.moveTo(x, y + vr * 1.15);
+      g.lineTo(x - vr * 0.86, y + vr * 0.05);
+      g.lineTo(x, y - vr * 1.22);
+      g.lineTo(x + vr * 0.86, y + vr * 0.05);
+      g.close();
+      g.stroke();
+      g.fillColor = hex('#f8ead0', 230);
+      g.moveTo(x, y + vr * 0.58);
+      g.lineTo(x - vr * 0.34, y + vr * 0.02);
+      g.lineTo(x, y - vr * 0.62);
+      g.lineTo(x + vr * 0.34, y + vr * 0.02);
+      g.close();
+      g.fill();
+      g.fillColor = hex(COL.vermilion, 220);
+      g.circle(x, y + vr * 0.02, Math.max(1.8, vr * 0.14));
+      g.fill();
+      return;
+    }
+
+    if (e.kind === 'buffer') {
+      // 催行符傀：青玉符匣
+      const w = vr * 1.6;
+      g.fillColor = hex(base, 248);
+      g.roundRect(x - w / 2, y - w / 2, w, w, 4);
+      g.fill();
+      g.fillColor = hex('#f2dcae', 235);
+      g.roundRect(x - w / 2 + 4, y - w / 2 + 4, w - 8, w - 8, 2);
+      g.fill();
+      g.fillColor = hex(base, 245);
+      g.roundRect(x - w / 2 + 7, y - w / 2 + 7, w - 14, w - 14, 2);
+      g.fill();
+      g.strokeColor = hex(COL.gold, 240);
+      g.lineWidth = 2;
+      g.roundRect(x - w / 2, y - w / 2, w, w, 4);
+      g.stroke();
+      g.fillColor = hex('#f7e4b8', 240);
+      g.circle(x, y, Math.max(2, vr * 0.2));
+      g.fill();
+      g.strokeColor = hex(COL.gold, 230);
+      g.lineWidth = 1.6;
+      g.moveTo(x - 3, y - w / 2);
+      g.lineTo(x - 3, y - w / 2 - 6);
+      g.moveTo(x + 3, y - w / 2);
+      g.lineTo(x + 3, y - w / 2 - 6);
+      g.stroke();
+      return;
+    }
+
+    if (e.kind === 'splitter') {
+      // 分幻符灵：双菱形幻影
+      g.fillColor = hex('#a678ae', 150);
+      this.drawPolygon(g, x + vr * 0.32, y - vr * 0.12, vr * 0.86, 4, Math.PI / 4);
+      g.fill();
+      g.fillColor = hex(base, 245);
+      this.drawPolygon(g, x - vr * 0.08, y + vr * 0.08, vr, 4, Math.PI / 4);
+      g.fill();
+      g.strokeColor = hex('#d3a7d8', 220);
+      g.lineWidth = 1.6;
+      this.drawPolygon(g, x - vr * 0.08, y + vr * 0.08, vr + 3, 4, Math.PI / 4);
+      g.stroke();
+      g.fillColor = hex('#f7e8f5', 235);
+      g.circle(x - vr * 0.28, y + vr * 0.08, Math.max(1.6, vr * 0.1));
+      g.circle(x + vr * 0.12, y + vr * 0.08, Math.max(1.6, vr * 0.1));
+      g.fill();
+      return;
+    }
+
+    if (e.kind === 'corrupt_seed') {
+      g.strokeColor = hex('#c991d0', 190);
+      g.lineWidth = 1.6;
+      g.circle(x, y, vr + 6);
+      g.stroke();
+      g.fillColor = hex(base, 242);
+      this.drawPolygon(g, x, y, vr + 1, 4, Math.PI / 4);
+      g.fill();
+      g.fillColor = hex('#e4b6e8', 225);
+      g.circle(x, y, Math.max(2, vr * 0.24));
+      g.fill();
+      return;
+    }
+
+    if (e.kind === 'boss_root') {
+      g.fillColor = hex(base, 245);
+      g.circle(x, y, vr);
+      g.fill();
+      g.strokeColor = hex(COL.ink, 170);
+      g.lineWidth = 2;
+      g.moveTo(x, y - vr);
+      g.lineTo(x - 6, y - vr - 8);
+      g.moveTo(x + 4, y - vr);
+      g.lineTo(x + 10, y - vr - 7);
+      g.stroke();
+      g.fillColor = hex('#e9dd97', 235);
+      g.circle(x - vr * 0.28, y + vr * 0.1, Math.max(1.6, vr * 0.12));
+      g.circle(x + vr * 0.28, y + vr * 0.1, Math.max(1.6, vr * 0.12));
+      g.fill();
+      return;
+    }
+
+    if (e.kind === 'child') {
+      g.fillColor = hex(base, 240);
+      g.circle(x, y, vr);
+      g.fill();
+      g.strokeColor = hex('#d3a7d8', 210);
+      g.lineWidth = 1.4;
+      g.circle(x, y, vr + 3);
+      g.stroke();
+      return;
+    }
+
+    // 近战散符魇：纸符傀儡
+    const w = vr * 1.35;
+    const h = vr * 1.92;
+    g.fillColor = hex(frozen ? '#d5e7f4' : flash ? '#ffffff' : '#f6ead1', 248);
+    g.moveTo(x - w / 2, y + h / 2 - 3);
+    g.lineTo(x - w / 2 + 3, y + h / 2);
+    g.lineTo(x + w / 2 - 3, y + h / 2);
+    g.lineTo(x + w / 2, y + h / 2 - 3);
+    g.lineTo(x + w / 2, y - h / 2 + 4);
+    g.lineTo(x, y - h / 2 - 3);
+    g.lineTo(x - w / 2, y - h / 2 + 4);
+    g.close();
+    g.fill();
+    g.strokeColor = hex(frozen ? '#5f8aab' : flash ? '#ffffff' : base, 240);
+    g.lineWidth = 2;
+    g.moveTo(x - w / 2, y + h / 2 - 3);
+    g.lineTo(x - w / 2 + 3, y + h / 2);
+    g.lineTo(x + w / 2 - 3, y + h / 2);
+    g.lineTo(x + w / 2, y + h / 2 - 3);
+    g.lineTo(x + w / 2, y - h / 2 + 4);
+    g.lineTo(x, y - h / 2 - 3);
+    g.lineTo(x - w / 2, y - h / 2 + 4);
+    g.close();
+    g.stroke();
+    // 朱砂符纹
+    g.strokeColor = hex(flash ? '#2a1b15' : COL.vermilion, 225);
+    g.lineWidth = 1.5;
+    g.moveTo(x, y + h * 0.22);
+    g.lineTo(x, y - h * 0.15);
+    g.moveTo(x - w * 0.24, y + h * 0.08);
+    g.lineTo(x + w * 0.24, y + h * 0.08);
+    g.moveTo(x - w * 0.18, y - h * 0.12);
+    g.lineTo(x + w * 0.18, y - h * 0.12);
+    g.stroke();
+    g.fillColor = hex(flash ? '#2a1b15' : COL.vermilion, 230);
+    g.circle(x, y + h * 0.28, Math.max(1.6, vr * 0.1));
+    g.fill();
+    // 墨气尖角
+    g.fillColor = hex(flash ? '#2a1b15' : COL.ink, 215);
+    g.moveTo(x - w * 0.32, y + h * 0.46);
+    g.lineTo(x - w * 0.5, y + h * 0.66);
+    g.lineTo(x - w * 0.1, y + h * 0.5);
+    g.close();
+    g.fill();
+    g.moveTo(x + w * 0.32, y + h * 0.46);
+    g.lineTo(x + w * 0.5, y + h * 0.66);
+    g.lineTo(x + w * 0.1, y + h * 0.5);
+    g.close();
+    g.fill();
   }
 
   private enemyColor(e: { kind: string; elite: boolean; boss: boolean; isCore: boolean; summoned: boolean }): string {

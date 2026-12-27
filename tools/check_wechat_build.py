@@ -83,6 +83,9 @@ def main() -> int:
     for token in ["ui/icon_levels", "ui/res_coin", "ui/school_shoot_01", "ui/avatar_master", "ui/icon_start"]:
         check(token in res_config or any(token.split("/")[-1] in n for n in res_files),
               f"resources bundle 缺少 UI 资源: {token}")
+    for token in ["audio/bgm_home", "audio/bgm_battle", "audio/sfx_click", "audio/sfx_hit", "audio/sfx_ult"]:
+        check(token in res_config or any(token.split("/")[-1] in n for n in res_files),
+              f"resources bundle 缺少音频资源: {token}")
     info["resourcesFiles"] = len(res_files)
 
     total = dir_size(BUILD)

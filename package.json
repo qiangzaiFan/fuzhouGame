@@ -8,6 +8,7 @@
     "version": "3.8.8"
   },
   "scripts": {
-    "test": "node --test tests/core.test.cjs tests/meta.test.cjs"
+    "test": "node --test tests/core.test.cjs tests/meta.test.cjs",
+    "audio": "python tools/generate_audio.py"
   }
 }

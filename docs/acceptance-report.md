@@ -19,6 +19,9 @@
 | 界面 | 手游大厅式主页（顶部头像/战力/资源栏、左右各 4 个图标功能栏、章节页签、中央浮岛沙盘 + 关卡名/状态/左右切换、章节进度卡、金色开始按钮、底部 5 项导航）、30 关章节选关、主修选择（首关二选一/其余六选一）、战斗 HUD、选卡面板（3/4 候选）、暂停、结算（近失信息 + 奖励明细）、每日符潮、材料副本、符匣、符器、技能修炼、天赋、图册（图鉴）、签到与任务/目标/成就 |
 | 美术资产 | AI 生成并接入工程：首版主视觉 `home_key.jpg`（现为兜底）、战斗背景 `battle_bg.jpg`、符匣插画 `box_art.jpg`、图标 `marketing/icon.png`；本轮 Nano Banana 2.1 high 生成：`lobby_bg.jpg`（大厅背景）、`menu_bg.jpg`（子页面背景）、`stage_ch1/2/3.jpg`（三章浮岛沙盘）以及 26 张 UI 透明 PNG（12 导航图标、3 功能图标、头像 `avatar_master`、4 资源图标、6 主修纹章）；提示词与生成记录见 `docs/acceptance/art-prompts.md`；单位/怪物仍为可读的矢量几何占位形象 |
 | UI 美术接入 | 大厅使用头像、资源图标、左右功能图标、章节沙盘与底部导航图标；主修选择卡片（含首关二选一）显示主修纹章；子页面使用 `menu_bg.jpg` 低对比背景；高屏底栏贴底、中间内容下移、顶栏避开微信胶囊；全部资源加载失败时自动回退原文字/程序绘制界面 |
+| 字体与可读性 | 全局文字改为系统字体加粗（`Label.isBold = true`）、墨色系整体加深（ink `#231914` / inkSoft `#392b22` / muted `#665342`）、小字下限提升到 10px；标题/按钮/卡牌/战斗 HUD/飘字同步加粗加深 |
+| 音效与音乐 | 原创程序合成（`tools/generate_audio.py`，numpy + ffmpeg）：`bgm_home.mp3`（32.7s 国风五声音阶循环，古筝拨弦/笛/轻鼓/钟铃）、`bgm_battle.mp3`（17.1s 循环，太鼓/木鱼/快速拨弦/笛）；16 个音效：点击、选卡、拒绝/未解锁、命中、暴击、击杀、精英/核心/Boss 击破、受伤、定符、万符迸发、Boss 二阶段、Boss 来袭、波次、奖励、胜利、失败；共 18 个音频文件约 0.50 MB |
+| 点击与界面动效 | 按钮/可点卡片触摸缩放回弹（0.94→1.04→1）；点击位置金墨双环扩散 + 6 枚金/白光点火花；弹窗/选卡/暂停/结算面板弹入（0.88→1.03→1）；战场点选带小环火花；选卡同时播放选卡音效 |
 | 存储 | 本机存档（`wx`/浏览器本地存储）：主线最佳记录 `fufu-dazuo-zhan-v1`、局外数据 `fufu-dazuo-zhan-meta-v2`，带版本归一化与非法值兜底 |
 | 纯 IAA 边界 | 无充值/商城/付费入口；页面明确提示广告位未开通；`adRewardStatus` 仅返回可用性，不伪造广告奖励 |
 
@@ -68,6 +71,12 @@
 
 **大厅重构与 Nano Banana 2.1 high 素材复测（2026-12-27 晚，构建后无头 Chrome 400×712 DPR2）**：`window.__fufu.uiFrames` 26/26 加载、`stageFrames` 3/3、`lobbyFrame` 加载成功；无 pageerror / 资源加载失败（仅 favicon 404）。大厅交互回归 **37 / 37 通过**：
 
+**字体与音频/动效复测（构建后无头 Chrome，开启自动播放策略模拟）**：
+- 全局字体加粗 + 墨色加深 + 小字下限 10px 后在 400×712、390×844、360×640、768×1024 下无溢出/重叠，战斗 HUD 与选卡弹层清晰
+- `audioClips` **18/18 加载**（2 BGM + 16 音效，约 0.50 MB）；进入大厅后 `bgm_home` 自动播放（`playing: true`），战斗中自动切至 `bgm_battle`，结算时切回 `bgm_home`（受浏览器自动播放策略限制时，首次触摸会重试启动）
+- 点击按钮/面板：`sfx_click` 触发、点击点生成 7 个动效粒子对象（1 金环 + 6 火花），按钮缩放回弹；未解锁关卡弹层额外触发 `sfx_denied`；弹窗/选卡/暂停/结算面板带弹入动画
+- 战斗音效实测 5.2 秒内触发：`sfx_click`×2、`sfx_wave`×1、`sfx_hit`×4、`sfx_kill`×3；`GameCore` 新增 `sfxEvents` 队列覆盖命中/暴击/击杀/精英与核心/Boss 击破/受伤/定符/大招/Boss 二阶段/Boss 来袭/波次；无 pageerror
+
 - 新大厅初始显示关卡 1（0/30），开始按钮 → 教学二选一 → 点击「散羽符箭」进入战斗
 - 沙盘右/左箭头切换关卡（切至第 2 关显示“未解锁”，开始/点击沙盘弹出解锁提示并可关闭）
 - 左栏：符匣、符器、技能修炼、天赋；右栏：图鉴、成就、设置（取消/清空存档确认）、免费宝箱（领取后金币 0→80，红点消失）
@@ -91,8 +100,8 @@
 
 - 引擎：3.8.8；启动场景 `db://assets/scenes/Main.scene`；bundles：`internal`、`resources`、`main`
 - `game.json`：`deviceOrientation: portrait`；`project.config.json`：`compileType: game`、`projectname: fufu-game`
-- 主包体积：**3,155,977 字节 ≈ 3.01 MiB**（含 8 张美术 JPG 约 0.94 MB、26 张 UI 透明 PNG 约 0.21 MB；< 4 MiB 限制）
-- 产物包含 `FufuGame`、`MetaCore` 逻辑与 `assets/resources` 下的 `lobby_bg/menu_bg/stage_ch1..3` 等背景及 26 张 UI 图标/头像资源（`check_wechat_build.py` 校验 `lobby_bg`、三章沙盘、`ui/icon_levels`、`ui/res_coin`、`ui/school_shoot_01`、`ui/avatar_master`、`ui/icon_start` 均在 `resources/config.json` 路径表中），`resourcesFiles: 105`
+- 主包体积：**3,674,714 字节 ≈ 3.50 MiB**（含 8 张美术 JPG 约 0.94 MB、26 张 UI 透明 PNG 约 0.21 MB、18 个音频文件约 0.50 MB；< 4 MiB 限制）
+- 产物包含 `FufuGame`、`MetaCore` 逻辑与 `assets/resources` 下的 `lobby_bg/menu_bg/stage_ch1..3` 等背景、26 张 UI 图标/头像资源及 `audio/` 下 2 首 BGM + 16 个音效（`check_wechat_build.py` 校验 `lobby_bg`、三章沙盘、`ui/icon_levels`、`ui/res_coin`、`ui/school_shoot_01`、`ui/avatar_master`、`ui/icon_start`、`audio/bgm_home`、`audio/bgm_battle`、`audio/sfx_click`、`audio/sfx_hit`、`audio/sfx_ult` 均在 `resources/config.json` 路径表中），`resourcesFiles: 141`
 - 未发现支付/内购 API（`requestPayment`/`requestVirtualPayment`）、广告 API（`createRewardedVideoAd`/`createInterstitialAd`）或网络请求调用
 - AppID 使用开发用接口测试号 `wx2ba257e7978a49e3`（`build-config/wechatgame.json` 已更新；`touristappid` 在本机新版开发者工具会报“不存在此 AppID”），正式发布/上传前需替换为已备案小游戏 AppID
 
@@ -114,6 +123,7 @@
 | 开始按钮 → 6 主修 | 点击金色「开始游戏」进入第 2 关 · 旧符街 6 主修选择页，6 张主修卡显示 Nano Banana 2.1 纹章与 `menu_bg` 背景，布局无重叠 | `wechat-simulator/09-wechat-mains6.jpg` |
 | 锁定关卡提示 | 右箭头切到第 3 关（未解锁）后点击开始，弹层显示“先通关第 2 关，解锁第 3 关”，确定后返回大厅 | `wechat-simulator/10-wechat-lobby-locked-toast.jpg` |
 | 设置弹层 | 点击右侧「设置」打开设置/清空存档确认弹层，取消后回到大厅；期间无触摸错位 | `wechat-simulator/11-wechat-settings.jpg` |
+| 字体/音频/动效最终构建回归 | 加粗字体与加深墨色在大厅、6 主修、战斗选卡弹层正常显示；点击「开始游戏」→ 第 2 关 6 主修 → 进入战斗并弹出选卡弹层，18 个音频资源随包加载，BGM/音效代码在微信运行时无异常；控制台无 error | `wechat-simulator/09-wechat-mains6.jpg`、`12-wechat-battle-pick.jpg` |
 | 控制台 | `get_simulator_console` 无游戏错误（仅自动化驱动日志）；首次打开约需等待资源重新加载 | — |
 
 模拟器中真实运行验证了：微信本地存储读写、触摸事件（Cocos Button 与画布触摸）、高刷新战斗渲染、精英/Boss 二阶段、选卡弹层重建、结算与关卡解锁，以及重构后大厅的图标/头像/沙盘/背景在微信小游戏包内（390×844 刘海屏）的加载、适配与点击。未做真机与性能帧率采样。
@@ -131,6 +141,7 @@
 | 精英/Boss 以外的长线平衡与 21–30 关手感 | 30 关均通过自动模拟（按章节配置局外加成）；无真人试玩数据 |
 | 单位/怪物美术 | 使用矢量几何形象（形状/配色区分）；大厅背景、章节沙盘、头像、UI 图标与子页面背景已接入；未逐单位生成独立立绘/动画，无音频 |
 | 资源加载失败降级 | 资源缺失时自动回退到程序绘制背景/文字按钮（已实现 fallback）；微信模拟器首次打开新包时资源重载需要数秒，期间显示文字/兜底背景，加载完成后自动重建大厅 |
+| 音频听感与真机播放 | BGM/音效为程序化合成原创素材（无版权采样），已在 Web 无头 Chrome（`playing:true`、18 个 Clip 加载、点击/战斗事件触发）与微信模拟器（资源随包加载、运行无报错）验证；**未做真人听感评审、真机扬声器/耳机音质与延迟测试**。浏览器自动播放策略下 BGM 在首次触摸时启动；微信真机后台切前台/静音键行为未测 |
 | gpt-image-2 / Nano Banana 3 生图限制 | `gpt-image-2`（ApexApi 自营生图中转，余额 17.54 USD）持续返回 **HTTP 502 上游异常**（15+ 轮、60+ 次重试）；`opencode/gemini-nano-banana-3#high` / `gemini-nano-banana-3` 返回“本地区不可用”；`opencode/seedream-5.5` 需开启付费训练数据授权。本轮大厅/沙盘/UI 素材实际使用同系列可用的 **`opencode/gemini-nano-banana-2.1#high`** 生成（26 张透明 PNG 约 0.21 MB，3 张沙盘 + 2 张背景约 0.36 MiB），上一版 `muse-image-2.0` 回退素材归档在 `marketing/imagegen/ui/muse_fallback/`；提示词、生成记录与替换方法见 `docs/acceptance/art-prompts.md` |
 
 ## 5. 如何运行

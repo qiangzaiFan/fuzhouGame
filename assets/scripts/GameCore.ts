@@ -740,6 +740,8 @@ export class Battle {
 
   enemies: Enemy[] = [];
   fx: Fx[] = [];
+  /** 供界面层消费的音效事件队列（不参与玩法逻辑/存档）。 */
+  sfxEvents: string[] = [];
   bodies: Record<string, BodyState> = {};
   common: Record<string, number> = {};
   tricks: Set<string> = new Set();
@@ -1028,6 +1030,7 @@ export class Battle {
       best.vulnTimer = Math.max(best.vulnTimer, DINGFU_VULN_TIME);
       if (best.boss) best.bossDingfuCd = BOSS_DINGFU_CD;
       this.addFx('dingfu', best.x, best.y, { r: best.r + 14, color: '#c9913a', ttl: 0.55, text: '定符' });
+      this.emitSfx('dingfu');
       if (this.tricks.has('dingfuzhen')) {
         this.dingfuZones.push({ x: best.x, y: best.y, r: 0.12 * DESIGN_W, ttl: 2, tick: 0 });
       }
@@ -1382,6 +1385,9 @@ export class Battle {
     }
     if (this.bossWave > 0 && this.wave === this.bossWave) {
       this.addFx('banner', DESIGN_W / 2, DESIGN_H - 190, { text: 'Boss 来袭', sub: this.bossName, color: '#8b2f2f', ttl: 1.5 });
+      this.emitSfx('boss_warn');
+    } else {
+      this.emitSfx('wave');
     }
   }
 
@@ -2670,6 +2676,7 @@ export class Battle {
     if (dmg <= 0) return { hit: true, crit, dealt: 0 };
     target.hp -= dmg;
     target.hitFlash = 0.12;
+    if (opts.source !== 'dot') this.emitSfx(crit ? 'crit' : 'hit');
 
     if (dmg >= 30 || crit) {
       this.addFx('floater', target.x + (this.rng() - 0.5) * 18, target.y + 12, {
@@ -2688,6 +2695,7 @@ export class Battle {
     // Boss 50% 进入二阶段
     if (target.boss && !target.phase2 && target.hp <= target.maxHp * 0.5) {
       target.phase2 = true;
+      this.emitSfx('boss_phase');
       target.attackTimer = Math.min(target.attackTimer, 1.8);
       target.spawnInterval = Math.max(8, target.spawnInterval - 3);
       const sc = levelScaling(this.scaleLevel);
@@ -2748,6 +2756,7 @@ export class Battle {
     if (this.state !== 'running') return;
     if (e.isCore) {
       this.addFx('poof', e.x, e.y, { r: 28, color: '#c9913a', ttl: 0.5, text: `${e.name}破` });
+      this.emitSfx('kill_big');
       this.removeFocusIf(e.id);
       return;
     }
@@ -2755,9 +2764,11 @@ export class Battle {
     if (isBoss) {
       this.kills += 1;
       this.addFx('poof', e.x, e.y, { r: 60, color: '#a63b2a', ttl: 0.8, text: 'Boss 击破' });
+      this.emitSfx('kill_big');
       this.finishBattle(true);
       return;
     }
+    this.emitSfx(e.elite ? 'kill_big' : 'kill');
     this.kills += 1;
     this.combo += 1;
     this.comboWindow = 2;
@@ -2856,6 +2867,7 @@ export class Battle {
       return;
     }
     this.hp -= dmg;
+    this.emitSfx('hurt');
     this.addFx('hit', FIELD.playerX, FIELD.playerY + 10, {
       r: 18,
       color: '#a63b2a',
@@ -2899,6 +2911,7 @@ export class Battle {
 
   private castUlt(cx: number, cy: number): void {
     if (this.state !== 'running' || this.energy < ULT_COST) return;
+    this.emitSfx('ult');
     this.energy = 0;
     const retain = 4 * this.layerOf('huanshi');
     if (retain > 0) this.energy = Math.min(ULT_COST, retain);
@@ -3081,6 +3094,11 @@ export class Battle {
   }
 
   // ------------------------------ 特效 ------------------------------
+
+  private emitSfx(name: string): void {
+    this.sfxEvents.push(name);
+    if (this.sfxEvents.length > 48) this.sfxEvents.splice(0, this.sfxEvents.length - 48);
+  }
 
   private addFx(
     type: Fx['type'],
