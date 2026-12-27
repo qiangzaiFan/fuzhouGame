@@ -1,0 +1,13 @@
+{
+  "name": "fufu-game",
+  "displayName": "符符大作战",
+  "version": "0.1.0",
+  "private": true,
+  "uuid": "4b7e1d50-2f9c-4a63-9b11-8d5c2a6f0e77",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "scripts": {
+    "test": "node --test tests/core.test.cjs"
+  }
+}

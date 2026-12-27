@@ -1,0 +1,24 @@
+{
+  "name": "fufu-game",
+  "platform": "web-mobile",
+  "buildPath": "project://build",
+  "outputName": "web-mobile",
+  "startScene": "f0f0a001-7b2c-4d3e-9a10-000000000001",
+  "scenes": [
+    {
+      "url": "db://assets/scenes/Main.scene",
+      "uuid": "f0f0a001-7b2c-4d3e-9a10-000000000001"
+    }
+  ],
+  "debug": false,
+  "mainBundleCompressionType": "merge_dep",
+  "sourceMaps": false,
+  "md5Cache": false,
+  "useSplashScreen": false,
+  "packages": {
+    "web-mobile": {
+      "orientation": "portrait",
+      "useWebGPU": false
+    }
+  }
+}
