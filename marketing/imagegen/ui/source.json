@@ -1,0 +1,22 @@
+{
+  "status": "fallback-model",
+  "generator": "tools.generate_image / opencode/muse-image-2.0 (fallback; gpt-image-2 relay returned HTTP 502 upstream service error)",
+  "requestedGenerator": "gpt-image-2 via ApexApi self-run image relay (https://api.apexapi.roixw.com/v1) + imagegen CLI",
+  "actualGenerator": "tools.generate_image / opencode/muse-image-2.0",
+  "fallbackReason": "2026-12-27 生成时 ApexApi 自营 GPT 生图中转的 gpt-image-2 / gpt-image-2.5-* / gpt-image-2.6-* 所有请求均返回 HTTP 502 upstream_error（上游服务暂时异常，请重新发起请求）。余额 17.54 USD 与 /v1/models 正常；15 轮连续重试（约 60 次请求）均未恢复，因此改用备用生图模型生成同一批提示词素材。",
+  "regenerateWithGptImage2": [
+    "设置 OPENAI_API_KEY（ApexApi 自营 GPT 生图 Key）与 OPENAI_BASE_URL=https://api.apexapi.roixw.com/v1",
+    "python \"%CODEX_HOME%/skills/.system/imagegen/scripts/image_gen.py\" generate --model gpt-image-2 --prompt-file marketing/imagegen/ui/prompts/menu_bg.txt --size 1024x1536 --quality high --out marketing/imagegen/ui/menu_bg.png",
+    "python \"%CODEX_HOME%/skills/.system/imagegen/scripts/image_gen.py\" generate --model gpt-image-2 --prompt-file marketing/imagegen/ui/prompts/ui_icons_atlas.txt --size 1536x1152 --quality high --out marketing/imagegen/ui/ui_icons_atlas.png",
+    "python \"%CODEX_HOME%/skills/.system/imagegen/scripts/image_gen.py\" generate --model gpt-image-2 --prompt-file marketing/imagegen/ui/prompts/school_emblems_atlas.txt --size 1536x1024 --quality high --out marketing/imagegen/ui/school_emblems_atlas.png",
+    "python \"%CODEX_HOME%/skills/.system/imagegen/scripts/image_gen.py\" generate --model gpt-image-2 --prompt-file marketing/imagegen/ui/prompts/resource_icons_atlas.txt --size 1024x1024 --quality high --out marketing/imagegen/ui/resource_icons_atlas.png",
+    "python tools/prepare_ui_art.py（优先读取同名 .png；当前回退素材为同名 .webp）",
+    "重新构建 web-mobile 与 wechatgame"
+  ],
+  "sources": {
+    "menu_bg": "marketing/imagegen/ui/menu_bg.webp",
+    "ui_icons_atlas": "marketing/imagegen/ui/ui_icons_atlas.webp",
+    "school_emblems_atlas": "marketing/imagegen/ui/school_emblems_atlas.webp",
+    "resource_icons_atlas": "marketing/imagegen/ui/resource_icons_atlas.webp"
+  }
+}

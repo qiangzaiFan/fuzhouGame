@@ -13,8 +13,9 @@
 - **常驻模式**：每日符潮（日期种子、3 主修轮换、公平模式不读局外加成、每日 1 次免费、首通奖励每日幂等）、2 个材料副本（3 波，每日各 3 次免费）
 - **局外养成**：符器（6 部位 × 6 品质、强化、3 合 1 升品）、技能修炼（8 本体 1–20 级）、天赋（6×5 阶，免费重置全额返还）、图鉴（33 条，上限 +8% 全符伤害）、符匣（概率公示、10/80 抽保底、游戏内符玉抽取）
 - **留存**：7 日签到、新手 7 日目标、每日 5 任务、每周 3 任务、10 项成就、免费宝箱（4 小时）、离线收益（8 小时封顶）、每日扫荡
-- **界面**：AI 生成主视觉首页、大厅、30 关选关、主修选择、战斗 HUD、选卡/暂停/结算（近失信息与奖励明细）、各养成界面
-- **美术**：`assets/resources/art/` 含首页主视觉、战斗背景、符匣插画（见 `docs/acceptance/art-prompts.md`）；单位/怪物暂为矢量几何形象
+- **界面**：AI 生成主视觉首页、国风菜单背景、大厅（10 个图标入口 + 资源图标栏）、30 关选关、6 主修纹章选择（含首关二选一）、战斗 HUD、选卡/暂停/结算（近失信息与奖励明细）、各养成界面
+- **美术**：`assets/resources/art/` 含首页主视觉、战斗背景、符匣插画、菜单背景；`assets/resources/ui/` 含 22 张透明 UI 图标（12 导航/资源/6 主修纹章）；生成记录与提示词见 `docs/acceptance/art-prompts.md`；单位/怪物暂为矢量几何形象
+- **AI 生图与 gpt-image-2**：本批 UI 素材提示词按 `gpt-image-2` 编写并保存在 `marketing/imagegen/ui/prompts/`；生成时 ApexApi 自营 GPT 生图中转（`https://api.apexapi.roixw.com/v1`）对 `gpt-image-2` / 2.5 / 2.6 全部返回 502 上游异常，故当前素材由备用模型 `opencode/muse-image-2.0` 生成。中转恢复后按 `docs/acceptance/art-prompts.md` 用 `gpt-image-2` 重生成同名 `.png` 并执行 `python tools/prepare_ui_art.py` 即可替换（脚本优先 `.png`），随后重新构建
 
 ## 未接入（需外部条件）
 
@@ -31,7 +32,10 @@
 | `assets/scripts/MetaCore.ts` | 纯 TS 局外系统（符器/修炼/天赋/图鉴/符匣/签到/任务/成就/符潮/副本/经济） |
 | `assets/scripts/FufuGame.ts` | Cocos 组件：运行时界面、战斗绘制、输入与流程 |
 | `assets/scenes/Main.scene` | 唯一场景（Canvas + 摄像机 + `FufuGame`） |
-| `assets/resources/art/` | 首页主视觉、战斗背景、符匣插画（resources bundle） |
+| `assets/resources/art/` | 首页主视觉、战斗背景、符匣插画、菜单背景（resources bundle） |
+| `assets/resources/ui/` | 22 张透明 UI 图标：12 导航、4 资源、6 主修纹章（resources bundle） |
+| `marketing/imagegen/ui/` | UI 生图原件、gpt-image-2 提示词、切图预览与 `source.json`/`ui-assets.json` 生成记录 |
+| `tools/prepare_ui_art.py` | UI 图集抠图/切图/量化脚本（优先 `.png`，回退 `.webp`） |
 | `tests/core.test.cjs`、`tests/meta.test.cjs` | 28 项逻辑测试（`npm test`） |
 | `tools/check_wechat_build.py` | 微信构建产物静态检查（包体/入口/合规/资源） |
 | `docs/acceptance-report.md`、`docs/acceptance/` | 验收报告、截图与美术提示词记录 |

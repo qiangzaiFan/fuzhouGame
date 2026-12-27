@@ -132,6 +132,31 @@ const KIND_COLOR: Record<string, string> = {
   supply: COL.muted,
 };
 
+const UI_ART_NAMES: readonly string[] = [
+  'icon_levels',
+  'icon_daily',
+  'icon_dungeon',
+  'icon_box',
+  'icon_artifact',
+  'icon_cultivation',
+  'icon_talent',
+  'icon_codex',
+  'icon_signin',
+  'icon_home',
+  'icon_chest',
+  'icon_ach',
+  'res_coin',
+  'res_jade',
+  'res_mat',
+  'res_book',
+  'school_shoot_01',
+  'school_shoot_02',
+  'school_shoot_03',
+  'school_shoot_04',
+  'school_summon_01',
+  'school_summon_02',
+];
+
 type Screen =
   | 'home'
   | 'hub'
@@ -209,6 +234,8 @@ export class FufuGame extends Component {
   private homeFrame: SpriteFrame | null = null;
   private battleFrame: SpriteFrame | null = null;
   private boxFrame: SpriteFrame | null = null;
+  private menuFrame: SpriteFrame | null = null;
+  private uiFrames: Record<string, SpriteFrame> = {};
   private menuLayer: Node | null = null;
   private hudLayer: Node | null = null;
   private overlayLayer: Node | null = null;
@@ -483,6 +510,27 @@ export class FufuGame extends Component {
     return this.makePanel(parent, gx - DESIGN_W / 2, gy - DESIGN_H / 2, w, h, fill, border, radius, alpha);
   }
 
+  private addIcon(parent: Node, name: string, localX: number, localY: number, size: number, alpha = 255): Node | null {
+    const frame = this.uiFrames[name];
+    if (!frame) return null;
+    const node = new Node(`Icon_${name}`);
+    node.layer = this.node.layer;
+    parent.addChild(node);
+    node.addComponent(UITransform).setContentSize(size, size);
+    node.setPosition(localX, localY, 0);
+    const sp = node.addComponent(Sprite);
+    sp.sizeMode = Sprite.SizeMode.CUSTOM;
+    sp.trim = false;
+    sp.spriteFrame = frame;
+    sp.color = new Color(255, 255, 255, alpha);
+    return node;
+  }
+
+  private addIconAt(parent: Node, name: string, gx: number, gy: number, size: number, alpha = 255): Node | null {
+    const pos = shift(gx, gy);
+    return this.addIcon(parent, name, pos.x, pos.y, size, alpha);
+  }
+
   private makeButtonAt(
     parent: Node,
     gx: number,
@@ -491,7 +539,7 @@ export class FufuGame extends Component {
     h: number,
     text: string,
     onClick: () => void,
-    opts?: { skin?: 'primary' | 'secondary' | 'ghost'; fontSize?: number; disabled?: boolean },
+    opts?: { skin?: 'primary' | 'secondary' | 'ghost'; fontSize?: number; disabled?: boolean; icon?: string },
   ): Node {
     const skin = opts?.skin ?? 'primary';
     const disabled = !!opts?.disabled;
@@ -499,7 +547,12 @@ export class FufuGame extends Component {
     const border = disabled ? '#b7ab99' : skin === 'primary' ? COL.vermilionDark : skin === 'secondary' ? COL.goldDark : COL.muted;
     const textColor = disabled ? '#7d7264' : skin === 'primary' ? '#fff6e6' : COL.ink;
     const node = this.makePanelAt(parent, gx, gy, w, h, fill, border, 12, 255);
-    this.addLabel(node, text, opts?.fontSize ?? 15, textColor, 0, 0, w - 10, h - 4);
+    const iconNode = opts?.icon && !disabled ? this.addIcon(node, opts.icon, -w / 2 + Math.min(25, h * 0.46), 0, Math.min(30, h - 14)) : null;
+    if (iconNode) {
+      this.addLabel(node, text, opts?.fontSize ?? 15, textColor, 15, 0, Math.max(40, w - 56), h - 4);
+    } else {
+      this.addLabel(node, text, opts?.fontSize ?? 15, textColor, 0, 0, w - 10, h - 4);
+    }
     if (!disabled) {
       const button = node.addComponent(Button);
       button.transition = Button.Transition.SCALE;
@@ -585,11 +638,46 @@ export class FufuGame extends Component {
       this.boxFrame = frame;
       if (this.screen === 'box') this.showBox();
     });
+    resources.load('art/menu_bg/spriteFrame', SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
+      if (err || !frame) return;
+      this.menuFrame = frame;
+      this.refreshArt();
+      if (this.screen !== 'battle' && this.screen !== 'home') this.refreshCurrentScreen();
+    });
+    let uiPending = UI_ART_NAMES.length;
+    for (const name of UI_ART_NAMES) {
+      resources.load(`ui/${name}/spriteFrame`, SpriteFrame, (err: Error | null, frame: SpriteFrame) => {
+        if (!err && frame) this.uiFrames[name] = frame;
+        uiPending--;
+        if (uiPending === 0 && this.screen !== 'battle') this.refreshCurrentScreen();
+      });
+    }
   }
 
   private refreshArt(): void {
-    if (this.artHomeSprite) this.artHomeSprite.node.active = this.screen !== 'battle' && !!this.homeFrame;
-    if (this.artBattleSprite) this.artBattleSprite.node.active = this.screen === 'battle' && !!this.battleFrame;
+    const battle = this.screen === 'battle';
+    if (this.artHomeSprite) {
+      const art = this.artHomeSprite;
+      if (battle) {
+        art.node.active = false;
+      } else if (this.screen === 'home') {
+        if (this.homeFrame) {
+          art.spriteFrame = this.homeFrame;
+          art.node.active = true;
+        } else {
+          art.node.active = false;
+        }
+      } else {
+        const frame = this.menuFrame || this.homeFrame;
+        if (frame) {
+          art.spriteFrame = frame;
+          art.node.active = true;
+        } else {
+          art.node.active = false;
+        }
+      }
+    }
+    if (this.artBattleSprite) this.artBattleSprite.node.active = battle && !!this.battleFrame;
   }
 
   private refreshCurrentScreen(): void {
@@ -602,6 +690,9 @@ export class FufuGame extends Component {
         break;
       case 'levels':
         this.showLevels();
+        break;
+      case 'mains':
+        this.showMains();
         break;
       case 'box':
         this.showBox();
@@ -644,10 +735,19 @@ export class FufuGame extends Component {
     g.clear();
     const exW = this.extraW();
     const exH = this.extraH();
-    if (this.homeFrame) {
-      g.fillColor = hex(COL.paper, veil);
+    const useMenuArt = this.screen !== 'home' && !!this.menuFrame;
+    if (this.homeFrame || this.menuFrame) {
+      g.fillColor = hex(COL.paper, useMenuArt ? Math.min(veil, 150) : veil);
       g.rect(-exW, -exH, this.coverW, this.coverH);
       g.fill();
+      if (useMenuArt) {
+        g.fillColor = hex(COL.paperLight, 112);
+        g.rect(-exW, 616, this.coverW, 96 + exH);
+        g.fill();
+        g.fillColor = hex(COL.paperLight, 92);
+        g.rect(-exW, -exH, this.coverW, 190 + exH);
+        g.fill();
+      }
     } else {
       g.fillColor = hex(COL.paper);
       g.rect(-exW, -exH, this.coverW, this.coverH);
@@ -764,37 +864,52 @@ export class FufuGame extends Component {
     const m = this.meta;
     const mods = computeCombatMods(m);
     this.addLabelAt(layer, '符符大作战', 23, COL.ink, 200, 688, 240, 30);
-    this.addLabelAt(
-      layer,
-      `金币 ${m.coins} · 符玉 ${m.jade} · 战力 ${combatPowerEstimate(mods)}`,
-      11,
-      COL.inkSoft,
-      200,
-      665,
-      370,
-      15,
-    );
-    this.addLabelAt(
-      layer,
-      `符器材料 ${m.artifactMat} · 技能书 ${m.skillBooks} · 主线 ${m.stats.clearedMax}/30`,
-      10.5,
-      COL.muted,
-      200,
-      649,
-      370,
-      15,
-    );
-    const tiles: { label: string; onClick: () => void }[] = [
-      { label: '主线关卡', onClick: () => this.showLevels() },
-      { label: '每日符潮', onClick: () => this.showDaily() },
-      { label: '材料副本', onClick: () => this.showDungeons() },
-      { label: '符匣', onClick: () => this.showBox() },
-      { label: '符器', onClick: () => this.showArtifacts(0) },
-      { label: '技能修炼', onClick: () => this.showCultivation() },
-      { label: '天赋', onClick: () => this.showTalents() },
-      { label: '图鉴', onClick: () => this.showCodex('all', 0) },
-      { label: '签到与任务', onClick: () => this.showDailyHub('signin') },
-      { label: '返回封面', onClick: () => this.showHome() },
+    const resIcons = ['res_coin', 'res_jade', 'res_mat', 'res_book'];
+    if (resIcons.every((n) => !!this.uiFrames[n])) {
+      const chips = [
+        { icon: 'res_coin', value: `${m.coins}`, gx: 58 },
+        { icon: 'res_jade', value: `${m.jade}`, gx: 148 },
+        { icon: 'res_mat', value: `${m.artifactMat}`, gx: 242 },
+        { icon: 'res_book', value: `${m.skillBooks}`, gx: 336 },
+      ];
+      for (const c of chips) {
+        this.addIconAt(layer, c.icon, c.gx - 24, 666, 20);
+        this.addLabelAt(layer, c.value, 11.5, COL.ink, c.gx + 4, 666, 58, 15, { align: 'left' });
+      }
+      this.addLabelAt(layer, `战力 ${combatPowerEstimate(mods)} · 主线 ${m.stats.clearedMax}/30`, 10.5, COL.muted, 200, 648, 370, 15);
+    } else {
+      this.addLabelAt(
+        layer,
+        `金币 ${m.coins} · 符玉 ${m.jade} · 战力 ${combatPowerEstimate(mods)}`,
+        11,
+        COL.inkSoft,
+        200,
+        665,
+        370,
+        15,
+      );
+      this.addLabelAt(
+        layer,
+        `符器材料 ${m.artifactMat} · 技能书 ${m.skillBooks} · 主线 ${m.stats.clearedMax}/30`,
+        10.5,
+        COL.muted,
+        200,
+        649,
+        370,
+        15,
+      );
+    }
+    const tiles: { label: string; icon: string; onClick: () => void }[] = [
+      { label: '主线关卡', icon: 'icon_levels', onClick: () => this.showLevels() },
+      { label: '每日符潮', icon: 'icon_daily', onClick: () => this.showDaily() },
+      { label: '材料副本', icon: 'icon_dungeon', onClick: () => this.showDungeons() },
+      { label: '符匣', icon: 'icon_box', onClick: () => this.showBox() },
+      { label: '符器', icon: 'icon_artifact', onClick: () => this.showArtifacts(0) },
+      { label: '技能修炼', icon: 'icon_cultivation', onClick: () => this.showCultivation() },
+      { label: '天赋', icon: 'icon_talent', onClick: () => this.showTalents() },
+      { label: '图鉴', icon: 'icon_codex', onClick: () => this.showCodex('all', 0) },
+      { label: '签到与任务', icon: 'icon_signin', onClick: () => this.showDailyHub('signin') },
+      { label: '返回封面', icon: 'icon_home', onClick: () => this.showHome() },
     ];
     for (let i = 0; i < tiles.length; i++) {
       const col = i % 2;
@@ -805,6 +920,7 @@ export class FufuGame extends Component {
       const node = this.makeButtonAt(layer, x, y, 176, 52, tiles[i].label, tiles[i].onClick, {
         skin: isBack ? 'ghost' : 'secondary',
         fontSize: 15,
+        icon: tiles[i].icon,
       });
       void node;
     }
@@ -812,8 +928,9 @@ export class FufuGame extends Component {
     const ready = chestReady(m, Date.now());
     this.makeButtonAt(layer, 104, 262, 176, 42, ready ? '免费宝箱（可领取）' : '免费宝箱冷却中', () => this.onClaimChest(), {
       skin: ready ? 'primary' : 'ghost',
-      fontSize: 12.5,
+      fontSize: 11.5,
       disabled: !ready,
+      icon: ready ? 'icon_chest' : undefined,
     });
     this.makeButtonAt(layer, 296, 262, 176, 42, '清空存档', () => this.confirmResetSave(), { skin: 'ghost', fontSize: 12.5 });
     const dailyTip = this.dailySummaryText();
@@ -951,6 +1068,8 @@ export class FufuGame extends Component {
         const def = BODY_DEFS[id];
         const y = 452 - i * 172;
         const node = this.makePanelAt(layer, 200, y, 356, 152, COL.paperLight, COL.goldDark, 16, 250);
+        const emblemName = `school_${id}`;
+        const hasEmblem = !!this.uiFrames[emblemName];
         this.addLabel(node, def.name, 24, COL.vermilionDark, -160, 46, 220, 32, { align: 'left' });
         this.addLabel(node, `${def.role} · ${def.route === 'shoot' ? '飞引' : '召灵'}`, 12, COL.jade, -160, 22, 220, 18, { align: 'left' });
         this.addLabel(
@@ -960,10 +1079,11 @@ export class FufuGame extends Component {
           COL.inkSoft,
           -162,
           -26,
-          332,
+          hasEmblem ? 240 : 332,
           56,
           { align: 'left', wrap: true },
         );
+        if (hasEmblem) this.addIcon(node, emblemName, 132, 28, 82);
         this.makeTouchArea(node, () => this.startBattle(this.pendingMode, this.pendingLevel, id));
       });
       return;
@@ -975,9 +1095,11 @@ export class FufuGame extends Component {
       const x = col === 0 ? 104 : 296;
       const y = 552 - row * 152;
       const node = this.makePanelAt(layer, x, y, 178, 138, COL.paperLight, COL.goldDark, 14, 250);
+      const emblemName = `school_${id}`;
+      if (this.uiFrames[emblemName]) this.addIcon(node, emblemName, 56, 44, 46);
       this.addLabel(node, def.name, 17, COL.vermilionDark, -80, 46, 160, 24, { align: 'left' });
       this.addLabel(node, `${def.role} · ${def.route === 'shoot' ? '飞引' : '召灵'}`, 9.5, COL.jade, -80, 27, 160, 14, { align: 'left' });
-      this.addLabel(node, suitShort(id), 9.5, COL.inkSoft, -82, -6, 162, 46, { align: 'left', wrap: true });
+      this.addLabel(node, suitShort(id), 9.5, COL.inkSoft, -82, -7, 156, 44, { align: 'left', wrap: true });
       this.addLabel(node, `蜕变：${def.evolvedName}`, 8.5, COL.muted, -80, -52, 160, 12, { align: 'left' });
       this.makeTouchArea(node, () => this.startBattle(this.pendingMode, this.pendingLevel, id));
     });

@@ -71,14 +71,18 @@ def main() -> int:
     for token in ["FufuGame", "computeCombatMods", "grantMainBattle", "dailyTideMains"]:
         check(token in main_js, f"main/index.js 未包含脚本标记: {token}")
 
-    # resources bundle 需包含 3 张主题美术
+    # resources bundle 需包含主视觉、菜单背景与生成的 UI 图标资源
     res_dir = os.path.join(BUILD, "assets", "resources")
     res_files = []
     for base, _dirs, files in os.walk(res_dir):
         res_files.extend(files)
-    for token in ["home_key", "battle_bg", "box_art"]:
-        check(any(token in n or n.endswith(".jpg") for n in res_files) or token in open(os.path.join(res_dir, "config.json"), encoding="utf-8").read(),
+    res_config = open(os.path.join(res_dir, "config.json"), encoding="utf-8").read()
+    for token in ["home_key", "battle_bg", "box_art", "menu_bg"]:
+        check(any(token in n or n.endswith(".jpg") for n in res_files) or token in res_config,
               f"resources bundle 缺少资源: {token}")
+    for token in ["ui/icon_levels", "ui/res_coin", "ui/school_shoot_01"]:
+        check(token in res_config or any(token.split("/")[-1] in n for n in res_files),
+              f"resources bundle 缺少 UI 资源: {token}")
     info["resourcesFiles"] = len(res_files)
 
     total = dir_size(BUILD)

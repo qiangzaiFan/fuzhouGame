@@ -17,7 +17,8 @@
 | 局外养成 | 符器 6 部位 × 6 品质、强化、3 合 1 升品（返还 50% 强化投入）、技能修炼 8 本体 1–20 级、天赋 6×5 阶（可免费重置全额返还）、图鉴 33 条与 +8% 上限羁绊、符匣抽卡（概率公示、10/80 抽保底、单抽 60 / 十连 540 符玉） |
 | 留存 | 7 日签到、新手 7 日目标、每日 5 任务、每周 3 任务、10 项成就、免费宝箱（4 小时）、离线收益（8 小时封顶）、扫荡（每日每关 1 次） |
 | 界面 | 主视觉首页、大厅、30 关章节选关、主修选择（首关二选一/其余六选一）、战斗 HUD、选卡面板（3/4 候选）、暂停、结算（近失信息 + 奖励明细）、每日符潮、材料副本、符匣、符器、技能修炼、天赋、图册（图鉴）、签到与任务/目标/成就 |
-| 美术资产 | AI 生成并接入工程的首页主视觉 `assets/resources/art/home_key.jpg`、战斗背景 `assets/resources/art/battle_bg.jpg`、符匣插画 `assets/resources/art/box_art.jpg`、图标 `marketing/icon.png`；提示词记录见 `docs/acceptance/art-prompts.md`；单位/怪物仍为可读的矢量几何占位形象 |
+| 美术资产 | AI 生成并接入工程：首页主视觉 `home_key.jpg`、战斗背景 `battle_bg.jpg`、符匣插画 `box_art.jpg`、菜单背景 `menu_bg.jpg`、图标 `marketing/icon.png`，以及 22 张 UI 图标/主修纹章（`assets/resources/ui/`：12 大厅导航、4 资源、6 主修纹章）；提示词与生成记录见 `docs/acceptance/art-prompts.md`；单位/怪物仍为可读的矢量几何占位形象 |
+| UI 美术接入 | 大厅入口按钮与资源栏使用 gpt-image 风格图标；主修选择卡片（含首关二选一）显示主修纹章；非首页/非战斗界面使用 `menu_bg.jpg` 低对比背景；全部资源加载失败时自动回退原矢量/文字界面 |
 | 存储 | 本机存档（`wx`/浏览器本地存储）：主线最佳记录 `fufu-dazuo-zhan-v1`、局外数据 `fufu-dazuo-zhan-meta-v2`，带版本归一化与非法值兜底 |
 | 纯 IAA 边界 | 无充值/商城/付费入口；页面明确提示广告位未开通；`adRewardStatus` 仅返回可用性，不伪造广告奖励 |
 
@@ -27,6 +28,7 @@
 - Cocos Creator 3.8.8（`C:\Users\Administrator\AppData\Local\CodexTools\CocosCreator-3.8.8\editor\CocosCreator.exe`）
 - 浏览器验收：Chrome + Playwright（headless，SwiftShader WebGL），本地静态服务
 - **微信开发者工具**：`D:\软件安装\微信web开发者工具`，Stable 2.02.2608080（基础库 3.18.2）；已登录，使用本机「接口测试号」小游戏 AppID `wx2ba257e7978a49e3`；通过 `wechatide` skill + `automation_game_action` / `automation_evaluate` / `simulator_screenshot` 驱动模拟器（iPhone 12/13 Pro，390×844，DPR 3）
+- 生图：目标模型为 `gpt-image-2`（ApexApi 自营生图中转 `https://api.apexapi.roixw.com/v1`），但本次生成期间中转对所有 gpt-image 模型返回 502 上游异常；UI 新素材改用备用 `opencode/muse-image-2.0` 生成，详见 `docs/acceptance/art-prompts.md`
 - 说明：微信开发者工具模拟器窗口被其他窗口遮挡时会暂停渲染（rAF 被 Chromium 节流），自动化时需将窗口置前或带 `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling` 启动；`build/wechatgame/project.config.json` 首次打开若立即关闭，删除其中 `condition` 字段或清理项目缓存后可正常打开
 
 ## 3. 自动化与功能验收
@@ -64,13 +66,16 @@
 
 多尺寸：360×640（小屏）、390×844（长屏）、768×1024（平板）下完成首页→大厅→选关→主修选择→进入战斗并正常渲染/命中测试，无报错。平板采用高度适配、背景等比铺满。
 
-截图证据（`docs/acceptance/screenshots/`，共 24 张）：
+**UI 美术接入复测（2026-12-27 晚，构建后无头 Chrome 400×712 DPR2）**：`window.__fufu.uiFrames` 22/22 加载、`menuFrame` 加载成功；无 pageerror / 资源加载失败（仅 favicon 404）。首页 → 大厅（图标、资源栏、菜单背景）→ 签到页 → 成就页 → 主线选关 → 第 1 关主修二选一 → 第 2 关 6 主修选择 → 进入战斗全部正常；回归流程签到 +50 符玉、第 1 关通关 72.5s（合成【羽星归路符】）、下一关 6 主修、结算奖励与解锁均正确。新增截图见下 `25`–`30`。
+
+截图证据（`docs/acceptance/screenshots/`，共 30 张）：
 
 - `01-home.jpg`、`02-hub.jpg`、`03-signin.jpg`、`04-signin-toast.jpg`、`05-achievements.jpg`
 - `06-levels.jpg`、`07-mains6.jpg`、`08-battle-start.jpg`、`09-battle-mid.jpg`、`10-card-pick.jpg`、`11-result-level1.jpg`
 - `12-daily-tide.jpg`、`13-daily-tide-result.jpg`、`14-dungeons.jpg`、`15-dungeon-result.jpg`
 - `16-box.jpg`、`17-box-draw-toast.jpg`、`18-artifacts.jpg`、`19-cultivation.jpg`、`20-talents.jpg`、`21-codex.jpg`
 - `22-tablet-home.jpg`、`23-tablet-battle-pick.jpg`、`24-small-hub.jpg`
+- `25-ui-hub.jpg`（新 UI 大厅）、`26-ui-mains6.jpg`（6 主修纹章）、`27-ui-mains2.jpg`（教学二选一纹章）、`28-ui-box-menu.jpg`、`29-ui-talents-menu.jpg`、`30-ui-levels.jpg`（菜单背景）
 
 ### 3.3 微信小游戏构建静态检查
 
@@ -79,8 +84,8 @@
 
 - 引擎：3.8.8；启动场景 `db://assets/scenes/Main.scene`；bundles：`internal`、`resources`、`main`
 - `game.json`：`deviceOrientation: portrait`；`project.config.json`：`compileType: game`、`projectname: fufu-game`
-- 主包体积：**2,526,269 字节 ≈ 2.41 MiB**（含 3 张美术资源约 0.6 MB；< 4 MiB 限制）
-- 产物包含 `FufuGame`、`MetaCore` 逻辑与 `assets/resources` 三张美术资源
+- 主包体积：**2,930,750 字节 ≈ 2.79 MiB**（含 4 张美术 JPG 约 0.76 MB、22 张 UI 透明 PNG 约 0.21 MB；< 4 MiB 限制）
+- 产物包含 `FufuGame`、`MetaCore` 逻辑与 `assets/resources` 下的主视觉/菜单背景及 22 张 UI 图标资源（`check_wechat_build.py` 校验 `ui/icon_levels`、`ui/res_coin`、`ui/school_shoot_01` 均在 `resources/config.json` 路径表中）
 - 未发现支付/内购 API（`requestPayment`/`requestVirtualPayment`）、广告 API（`createRewardedVideoAd`/`createInterstitialAd`）或网络请求调用
 - AppID 使用开发用接口测试号 `wx2ba257e7978a49e3`（`build-config/wechatgame.json` 已更新；`touristappid` 在本机新版开发者工具会报“不存在此 AppID”），正式发布/上传前需替换为已备案小游戏 AppID
 
@@ -98,9 +103,12 @@
 | 通关结算 | 通关成功：用时 78.5s、符界生命 87.5%、最高连杀 35、选卡 15 次、击败 57、蜕变 ✓、合成【羽星归路符】，奖励明细正确 | `wechat-simulator/06-wechat-result.jpg` |
 | 存档写入（wx 本地存储） | `fufu-dazuo-zhan-v1` 记录 `1: {bestTime:78.5, bestHpPct:87.5}`；`meta` 中 `clearedMax:1`、`coins:265`、`jade:90`、`codex` 5 条、`achievements: firstSynth/noRefresh`、`synthForms:["synth_feather"]` | `wechat-simulator/storage-evidence.json` |
 | 结算 → 下一关 | 进入第 2 关 · 旧符街 的 6 主修选择页，六张主修卡布局正常 | `wechat-simulator/07-wechat-next-mains6.jpg` |
+| 新 UI 素材复测（重建后） | 大厅完整显示 10 个导航图标、免费宝箱图标、4 项资源图标与数值（金币 284 / 符玉 90 / 材料 1 / 技能书 0）及国风菜单背景；资源加载无失败 | `wechat-simulator/08-wechat-hub-ui.jpg` |
+| 主线选关与 6 主修纹章 | 选关页显示新菜单背景；第 2 关 6 张主修卡显示散羽/凝霜/焚炎/奔雷/镇符台/符灵卫纹章，布局无重叠 | `wechat-simulator/11-wechat-levels-ui.jpg`、`09-wechat-mains6-ui.jpg` |
+| 纹章页进入战斗 | 点击散羽符箭后正常进入第 2 关战斗，符珠 2→4、契劲 4→7、敌数/波次/血条实时刷新；`get_simulator_console` 无 error | `wechat-simulator/10-wechat-battle-ui.jpg` |
 | 控制台 | `get_simulator_console` 无游戏错误（仅自动化驱动日志） | — |
 
-模拟器中真实运行验证了：微信本地存储读写、触摸事件（Cocos Button 与画布触摸）、高刷新战斗渲染、精英/Boss 二阶段、选卡弹层重建、结算与关卡解锁。未做真机与性能帧率采样。
+模拟器中真实运行验证了：微信本地存储读写、触摸事件（Cocos Button 与画布触摸）、高刷新战斗渲染、精英/Boss 二阶段、选卡弹层重建、结算与关卡解锁，以及新 UI 图标/菜单背景资源在微信小游戏包内的加载与显示。未做真机与性能帧率采样。
 
 ## 4. 未覆盖项与已知限制
 
@@ -113,8 +121,9 @@
 | 微信好友/群榜（开放数据域） | 未实现 |
 | 每日/每周任务、新手目标、周常全部条件的完整端到端点击验证 | 逻辑层单测覆盖全部条件与重置；UI 层已验证签到、成就页展示与主线/符潮/副本/强化流程，未逐条构造全部任务条件做浏览器点击 |
 | 精英/Boss 以外的长线平衡与 21–30 关手感 | 30 关均通过自动模拟（按章节配置局外加成）；无真人试玩数据 |
-| 单位/怪物美术 | 使用矢量几何形象（形状/配色区分）；生图主视觉与战斗背景已接入；未逐单位生成独立立绘/动画，无音频 |
-| 资源加载失败降级 | 资源缺失时自动回退到程序绘制背景（已实现 fallback）；未在断网/缺资源场景单独做自动化用例 |
+| 单位/怪物美术 | 使用矢量几何形象（形状/配色区分）；主视觉、菜单背景与 UI 图标已接入；未逐单位生成独立立绘/动画，无音频 |
+| 资源加载失败降级 | 资源缺失时自动回退到程序绘制背景/文字按钮（已实现 fallback）；未在断网/缺资源场景单独做自动化用例 |
+| gpt-image-2 生图中转 | 本次对 CC Switch 中 `ApexApi【自营】GPT-生图-全部0.025/张`（`https://api.apexapi.roixw.com/v1`，余额 17.54 USD）生成 UI 素材时，`gpt-image-2` 及 2.5/2.6 变体全部返回 **HTTP 502 `upstream_error`（上游服务暂时异常）**；15 轮约 60 次重试（SDK/curl、主站/隧道入口）均未恢复。最终 22 张 UI 图标与菜单背景改用备用模型 `opencode/muse-image-2.0` 按同一套 gpt-image-2 提示词生成；提示词与重生成脚本保存在 `marketing/imagegen/ui/` 与 `docs/acceptance/art-prompts.md`，中转恢复后可一键替换重生成 |
 
 ## 5. 如何运行
 

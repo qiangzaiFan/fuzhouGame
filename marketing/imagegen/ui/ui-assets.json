@@ -1,0 +1,195 @@
+{
+  "generator": "tools.generate_image / opencode/muse-image-2.0 (fallback; gpt-image-2 relay returned HTTP 502 upstream service error)",
+  "method": "flat #FF00FF chroma key + local soft-matte alpha extraction + square pad + LANCZOS downscale",
+  "atlases": [
+    {
+      "source": "marketing/imagegen/ui/ui_icons_atlas.webp",
+      "sourceSize": [
+        2368,
+        1776
+      ],
+      "grid": [
+        4,
+        3
+      ],
+      "cells": [
+        "icon_levels",
+        "icon_daily",
+        "icon_dungeon",
+        "icon_box",
+        "icon_artifact",
+        "icon_cultivation",
+        "icon_talent",
+        "icon_codex",
+        "icon_signin",
+        "icon_home",
+        "icon_chest",
+        "icon_ach"
+      ],
+      "preview": "marketing/imagegen/ui/preview_ui_icons.jpg"
+    },
+    {
+      "source": "marketing/imagegen/ui/school_emblems_atlas.webp",
+      "sourceSize": [
+        2512,
+        1680
+      ],
+      "grid": [
+        3,
+        2
+      ],
+      "cells": [
+        "school_shoot_01",
+        "school_shoot_02",
+        "school_shoot_03",
+        "school_shoot_04",
+        "school_summon_01",
+        "school_summon_02"
+      ],
+      "preview": "marketing/imagegen/ui/preview_school_emblems.jpg"
+    },
+    {
+      "source": "marketing/imagegen/ui/resource_icons_atlas.webp",
+      "sourceSize": [
+        2048,
+        2048
+      ],
+      "grid": [
+        2,
+        2
+      ],
+      "cells": [
+        "res_coin",
+        "res_jade",
+        "res_mat",
+        "res_book"
+      ],
+      "preview": "marketing/imagegen/ui/preview_resources.jpg"
+    }
+  ],
+  "files": [
+    {
+      "file": "assets/resources/ui/icon_levels.png",
+      "size": 144,
+      "bytes": 6400
+    },
+    {
+      "file": "assets/resources/ui/icon_daily.png",
+      "size": 144,
+      "bytes": 8531
+    },
+    {
+      "file": "assets/resources/ui/icon_dungeon.png",
+      "size": 144,
+      "bytes": 9624
+    },
+    {
+      "file": "assets/resources/ui/icon_box.png",
+      "size": 144,
+      "bytes": 8498
+    },
+    {
+      "file": "assets/resources/ui/icon_artifact.png",
+      "size": 144,
+      "bytes": 4199
+    },
+    {
+      "file": "assets/resources/ui/icon_cultivation.png",
+      "size": 144,
+      "bytes": 7517
+    },
+    {
+      "file": "assets/resources/ui/icon_talent.png",
+      "size": 144,
+      "bytes": 8750
+    },
+    {
+      "file": "assets/resources/ui/icon_codex.png",
+      "size": 144,
+      "bytes": 8622
+    },
+    {
+      "file": "assets/resources/ui/icon_signin.png",
+      "size": 144,
+      "bytes": 6603
+    },
+    {
+      "file": "assets/resources/ui/icon_home.png",
+      "size": 144,
+      "bytes": 8260
+    },
+    {
+      "file": "assets/resources/ui/icon_chest.png",
+      "size": 144,
+      "bytes": 7840
+    },
+    {
+      "file": "assets/resources/ui/icon_ach.png",
+      "size": 144,
+      "bytes": 6946
+    },
+    {
+      "file": "assets/resources/ui/school_shoot_01.png",
+      "size": 240,
+      "bytes": 14065
+    },
+    {
+      "file": "assets/resources/ui/school_shoot_02.png",
+      "size": 240,
+      "bytes": 16795
+    },
+    {
+      "file": "assets/resources/ui/school_shoot_03.png",
+      "size": 240,
+      "bytes": 19139
+    },
+    {
+      "file": "assets/resources/ui/school_shoot_04.png",
+      "size": 240,
+      "bytes": 14508
+    },
+    {
+      "file": "assets/resources/ui/school_summon_01.png",
+      "size": 240,
+      "bytes": 17567
+    },
+    {
+      "file": "assets/resources/ui/school_summon_02.png",
+      "size": 240,
+      "bytes": 21471
+    },
+    {
+      "file": "assets/resources/ui/res_coin.png",
+      "size": 112,
+      "bytes": 6026
+    },
+    {
+      "file": "assets/resources/ui/res_jade.png",
+      "size": 112,
+      "bytes": 4667
+    },
+    {
+      "file": "assets/resources/ui/res_mat.png",
+      "size": 112,
+      "bytes": 5017
+    },
+    {
+      "file": "assets/resources/ui/res_book.png",
+      "size": 112,
+      "bytes": 4218
+    }
+  ],
+  "menuBackground": {
+    "source": "marketing/imagegen/ui/menu_bg.webp",
+    "sourceSize": [
+      1680,
+      2512
+    ],
+    "file": "assets/resources/art/menu_bg.jpg",
+    "size": [
+      800,
+      1424
+    ],
+    "bytes": 163682
+  }
+}
