@@ -53,7 +53,10 @@ def main() -> int:
     if not appid:
         errors.append("project.config.json 缺少 appid")
     elif appid == "touristappid":
-        warnings.append("appid 为占位值 touristappid：导入微信开发者工具时需替换为已备案的小游戏 AppID")
+        warnings.append("appid 为占位值 touristappid（新版开发者工具会拒绝打开），请替换为小游戏 AppID 或接口测试号")
+    elif appid == "wx2ba257e7978a49e3":
+        info["appidKind"] = "接口测试号（仅用于本地模拟器调试）"
+        warnings.append("当前为开发用接口测试号 AppID，正式发布/上传前需替换为已备案的小游戏 AppID")
 
     settings = json.load(open(os.path.join(BUILD, "src", "settings.json"), encoding="utf-8"))
     check(settings.get("CocosEngine", "").startswith("3.8"), "CocosEngine 应为 3.8.x")

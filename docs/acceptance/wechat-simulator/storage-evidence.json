@@ -1,0 +1,50 @@
+{
+  "note": "微信开发者工具模拟器（iPhone 12/13 Pro，390×844，基础库 3.18.2，AppID wx2ba257e7978a49e3 测试号）通关第 1 关后的 wx 存储快照，由 automation_evaluate 读取。",
+  "capturedAt": "2026-12-27",
+  "fufu-dazuo-zhan-v1": {
+    "version": 1,
+    "records": {
+      "1": { "bestTime": 78.5, "bestHpPct": 87.5 }
+    }
+  },
+  "fufu-dazuo-zhan-meta-v2": {
+    "version": 2,
+    "coins": 265,
+    "jade": 90,
+    "artifactMat": 0,
+    "skillBooks": 0,
+    "signin": { "lastDate": "2026-12-27", "day": 1 },
+    "codex": {
+      "body:shoot_01": true,
+      "evo:shoot_01": true,
+      "synth:synth_feather": true,
+      "body:shoot_05": true,
+      "evo:shoot_05": true
+    },
+    "achievements": { "firstSynth": "unlocked", "noRefresh": "unlocked" },
+    "daily": { "dateKey": "2026-12-27", "battles": 1, "kills": 57, "tideDone": 0, "ults": 1, "upgrades": 0, "claimed": false },
+    "weekly": { "weekKey": "2026-W52", "clearedLevels": [1], "fusions": 0, "kills": 57, "claimed": false },
+    "stats": {
+      "clearedMax": 1,
+      "clearCount": 1,
+      "synthForms": ["synth_feather"],
+      "synthCount": 1,
+      "ultUsesTotal": 1,
+      "killsTotal": 57,
+      "playsTotal": 1,
+      "noRefreshClears": 1,
+      "elitePickDone": 1
+    }
+  },
+  "resultScreen": {
+    "title": "通关成功",
+    "time": 78.5,
+    "hpPct": 87.5,
+    "maxCombo": 35,
+    "picks": 15,
+    "kills": 57,
+    "evolved": true,
+    "synthName": "羽星归路符",
+    "rewards": "通关金币+110 · 通关符玉+10 · 首通额外金币+150 · 首通额外符玉+30"
+  }
+}

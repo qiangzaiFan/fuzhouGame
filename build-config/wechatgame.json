@@ -17,7 +17,7 @@
   "useSplashScreen": false,
   "packages": {
     "wechatgame": {
-      "appid": "touristappid",
+      "appid": "wx2ba257e7978a49e3",
       "orientation": "portrait",
       "separateEngine": false
     }

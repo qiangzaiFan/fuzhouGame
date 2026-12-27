@@ -3,7 +3,7 @@
 - 日期：2026-12-27
 - 工程：`fuzhou-chuangguan`（Cocos Creator 3.8.8 + TypeScript，微信小游戏竖屏 400×712）
 - 依据：`符符大作战_游戏策划案_V2.0.md`（M0 工程骨架 + M1 核心切片之后扩展到 M2 可玩版本）
-- 结论：**本地开发与自动化验收通过**；微信开发者工具模拟器、真机、真实广告位与后端未在本机验证（详见「未覆盖项」）。
+- 结论：**逻辑单测、Web 真实点击、微信开发者工具模拟器（iPhone 12/13 Pro 390×844）流程均已通过**；真机、真实广告位与后端未在本机验证（详见「未覆盖项」）。
 
 ## 1. 本轮完成范围
 
@@ -26,7 +26,8 @@
 - Windows，Node.js v24.18.0，Python 3.12.10
 - Cocos Creator 3.8.8（`C:\Users\Administrator\AppData\Local\CodexTools\CocosCreator-3.8.8\editor\CocosCreator.exe`）
 - 浏览器验收：Chrome + Playwright（headless，SwiftShader WebGL），本地静态服务
-- 未安装微信开发者工具（`C:\Program Files (x86)\Tencent` 下无 `微信web开发者工具/cli.bat`），因此未做微信模拟器与真机运行
+- **微信开发者工具**：`D:\软件安装\微信web开发者工具`，Stable 2.02.2608080（基础库 3.18.2）；已登录，使用本机「接口测试号」小游戏 AppID `wx2ba257e7978a49e3`；通过 `wechatide` skill + `automation_game_action` / `automation_evaluate` / `simulator_screenshot` 驱动模拟器（iPhone 12/13 Pro，390×844，DPR 3）
+- 说明：微信开发者工具模拟器窗口被其他窗口遮挡时会暂停渲染（rAF 被 Chromium 节流），自动化时需将窗口置前或带 `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling` 启动；`build/wechatgame/project.config.json` 首次打开若立即关闭，删除其中 `condition` 字段或清理项目缓存后可正常打开
 
 ## 3. 自动化与功能验收
 
@@ -81,14 +82,32 @@
 - 主包体积：**2,526,269 字节 ≈ 2.41 MiB**（含 3 张美术资源约 0.6 MB；< 4 MiB 限制）
 - 产物包含 `FufuGame`、`MetaCore` 逻辑与 `assets/resources` 三张美术资源
 - 未发现支付/内购 API（`requestPayment`/`requestVirtualPayment`）、广告 API（`createRewardedVideoAd`/`createInterstitialAd`）或网络请求调用
-- 占位项：`appid = touristappid`（导入微信开发者工具或上传前需替换为已备案小游戏 AppID）
+- AppID 使用开发用接口测试号 `wx2ba257e7978a49e3`（`build-config/wechatgame.json` 已更新；`touristappid` 在本机新版开发者工具会报“不存在此 AppID”），正式发布/上传前需替换为已备案小游戏 AppID
+
+### 3.4 微信开发者工具模拟器验收（真实微信小游戏运行时）
+
+环境：微信开发者工具 Stable 2.02.2608080，模拟器 iPhone 12/13 Pro（390×844，DPR 3，基础库 3.18.2），`wx.getSystemInfoSync()` 返回 `platform: devtools`、`model: iPhone 12/13 (Pro)`。通过 `wechatide` skill 的 `automation_game_action` 画布触摸、`automation_evaluate` 读取 `wx.getStorageSync`、`simulator_screenshot` 取证。
+
+| 步骤 | 结果 | 证据 |
+| --- | --- | --- |
+| 打开 `build/wechatgame` | 启动正常，主视觉与首页完整渲染（刘海屏适配） | `wechat-simulator/01-wechat-home.jpg` |
+| 首页 → 大厅 → 签到与任务 → 今日签到 | 成功，`wx` 存储写入 `jade:50`、`signin.day:1`、`lastDate:2026-12-27` | `wx.getStorageSync('fufu-dazuo-zhan-meta-v2')` 返回值 |
+| 大厅 → 主线关卡 → 第 1 关（教学二选一：散羽符箭） | 进入战斗，波次/敌人/符珠/契劲实时刷新，触摸选卡与沙盘绘制正常 | `wechat-simulator/02-wechat-levels.jpg`、`04-wechat-battle-elite.jpg` |
+| 第 3 波精英三选二 | 弹层显示“精英三选二 · 还需领取 2 张”，连续领取两张后进入第 4 波 | `wechat-simulator/03-wechat-elite-pick.jpg` |
+| 第 6 波 Boss（碎符聚魇） | 50% 血量进入二阶段并出现“碎符·聚核”提示与聚符核 | `wechat-simulator/05-wechat-boss-phase2.jpg` |
+| 通关结算 | 通关成功：用时 78.5s、符界生命 87.5%、最高连杀 35、选卡 15 次、击败 57、蜕变 ✓、合成【羽星归路符】，奖励明细正确 | `wechat-simulator/06-wechat-result.jpg` |
+| 存档写入（wx 本地存储） | `fufu-dazuo-zhan-v1` 记录 `1: {bestTime:78.5, bestHpPct:87.5}`；`meta` 中 `clearedMax:1`、`coins:265`、`jade:90`、`codex` 5 条、`achievements: firstSynth/noRefresh`、`synthForms:["synth_feather"]` | `wechat-simulator/storage-evidence.json` |
+| 结算 → 下一关 | 进入第 2 关 · 旧符街 的 6 主修选择页，六张主修卡布局正常 | `wechat-simulator/07-wechat-next-mains6.jpg` |
+| 控制台 | `get_simulator_console` 无游戏错误（仅自动化驱动日志） | — |
+
+模拟器中真实运行验证了：微信本地存储读写、触摸事件（Cocos Button 与画布触摸）、高刷新战斗渲染、精英/Boss 二阶段、选卡弹层重建、结算与关卡解锁。未做真机与性能帧率采样。
 
 ## 4. 未覆盖项与已知限制
 
 | 项目 | 状态与影响 |
 | --- | --- |
-| 微信开发者工具模拟器 | 本机未安装，未验证微信运行时启动、存储 API、生命周期；仅完成 wechatgame 构建与静态检查 |
-| 真机测试（性能/帧率/包体/触控） | 未做，不报告帧率数字 |
+| 真机测试（性能/帧率/包体/触控/后台切换） | 未做真机运行，不报告帧率数字；模拟器已通过 |
+| 微信开发者工具模拟器 | 已验证（见 3.4）；模拟器窗口被遮挡时会暂停渲染，自动化时需保持窗口置前 |
 | 真实广告（激励视频/插屏） | 未接入（无广告位 ID、未开通流量主）；广告复活、结算翻倍、广告抽、副本次数 +1、符潮 +1、宝箱再领在 UI 上均明确不可用或提示需开通；未使用 Mock 广告混入正式奖励 |
 | Java 后端 / 云存档 / 全服榜 | 未实现；每日符潮仅本机记录与个人最佳，界面已标注 |
 | 微信好友/群榜（开放数据域） | 未实现 |
@@ -107,5 +126,8 @@ python -m http.server 8000 --directory build/web-mobile
 CocosCreator.exe --project <工程绝对路径> --build "configPath=./build-config/web-mobile.json"
 CocosCreator.exe --project <工程绝对路径> --build "configPath=./build-config/wechatgame.json"
 python tools/check_wechat_build.py
-# 微信开发者工具：导入 build/wechatgame（类型：小游戏），将 appid 替换为真实 AppID
+# 微信开发者工具：导入 build/wechatgame（类型：小游戏）
+# 当前使用接口测试号 wx2ba257e7978a49e3（仅本地模拟器调试）；正式发布前替换为已备案小游戏 AppID
+# 若首次打开窗口立刻关闭：删除 build/wechatgame/project.config.json 的 condition 字段或清理项目缓存后重开
+# 模拟器自动化时保持窗口在前台/置顶（遮挡时开发者工具会暂停渲染）
 ```

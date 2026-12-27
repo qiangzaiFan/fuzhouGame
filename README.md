@@ -2,7 +2,7 @@
 
 国风符箓守阵轻肉鸽微信小游戏。策划案见 [`符符大作战_游戏策划案_V2.0.md`](./符符大作战_游戏策划案_V2.0.md)，验收记录见 [`docs/acceptance-report.md`](./docs/acceptance-report.md)。
 
-当前状态：**纯 IAA 可玩版本（本地验证通过，未接入广告位与后端）**。无任何充值、商城或付费入口。
+当前状态：**纯 IAA 可玩版本（逻辑单测、Web 与微信开发者工具模拟器均验证通过；未接入真实广告位与后端）**。无任何充值、商城或付费入口。
 
 ## 已实现
 
@@ -21,7 +21,7 @@
 - **真实广告位**：未配置流量主广告位 ID，激励视频复活/刷新/翻倍/广告抽等在界面中明确不可用或提示“需开通广告位”；未用 Mock 广告发正式奖励
 - **Java 8 后端**：登录、云存档、全服榜、远程配置未实现；每日符潮仅本机记录最佳
 - **微信开放数据域好友/群榜**：未实现
-- **微信 AppID**：`build-config/wechatgame.json` 使用 `touristappid` 占位，上传/体验版前需替换为已备案小游戏 AppID
+- **微信 AppID**：`build-config/wechatgame.json` 当前使用开发用接口测试号 `wx2ba257e7978a49e3`（本机新版微信开发者工具不接受 `touristappid`）；正式上传/体验版前需替换为已备案小游戏 AppID
 
 ## 目录
 
@@ -53,5 +53,6 @@ CocosCreator.exe --project <工程绝对路径> --build "configPath=./build-conf
 python tools/check_wechat_build.py
 ```
 
-- 微信开发者工具：导入 `build/wechatgame`，类型选择「小游戏」，替换真实 AppID 后预览/真机调试。
+- 微信开发者工具：导入 `build/wechatgame`，类型选择「小游戏」，当前测试号可直接预览/真机调试；正式发布替换真实 AppID。若首次打开即关闭，删除 `build/wechatgame/project.config.json` 中的 `condition` 字段或清理项目缓存；自动化时保持模拟器窗口在前台。
+- 验收记录：`docs/acceptance-report.md`；微信模拟器截图见 `docs/acceptance/wechat-simulator/`。
 - 玩家流程：首页 → 开始游戏（大厅）→ 主线关卡/每日符潮/材料副本/符匣/符器/技能修炼/天赋/图鉴/签到与任务。战斗中点选敌人集火、对蓄力预警目标定符，底部可切换自动/手动大招（手动按住拖入战斗区松手施放）。
